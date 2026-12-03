@@ -43,6 +43,7 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
     @Unique private int openboatutils$coyoteTimer;
     @Unique private int openboatutils$remaining_jumps;
     @Unique private boolean openboatutils$debounce = false;
+    @Unique private boolean openboatutils$underwaterTravelInWater;
 
     @Shadow private boolean checkInWater() {
         throw new UnsupportedOperationException("Implemented via mixin");
@@ -163,7 +164,9 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
 
         if (context == null) return;
 
-        if ((loc ==  AbstractBoat.Status.UNDER_FLOWING_WATER || loc == AbstractBoat.Status.UNDER_WATER) && minecraft.options.keyJump.isDown() && context.getSwimForce() != 0.0f) {
+        if (!OpenBoatUtils.instance.hasUnderwaterTravel()
+                && (loc == AbstractBoat.Status.UNDER_FLOWING_WATER || loc == AbstractBoat.Status.UNDER_WATER)
+                && minecraft.options.keyJump.isDown() && context.getSwimForce() != 0.0f) {
             Vec3 velocity = instance.getDeltaMovement();
             instance.setDeltaMovement(velocity.x, velocity.y + context.getSwimForce(), velocity.z);
         }
@@ -204,6 +207,16 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
         }
     }
 
+    @Inject(method = "floatBoat", at = @At("TAIL"))
+    private void openboatutils$applyUnderwaterTravelVerticalVelocity(CallbackInfo ci) {
+        if (!openboatutils$underwaterTravelInWater || !OpenBoatUtils.instance.hasUnderwaterTravel()) return;
+
+        AbstractBoat instance = (AbstractBoat) (Object) this;
+        Vec3 velocity = instance.getDeltaMovement();
+        double verticalVelocity = Minecraft.getInstance().options.keyJump.isDown() ? 0.18 : -0.04;
+        instance.setDeltaMovement(velocity.x, verticalVelocity, velocity.z);
+    }
+
     @Redirect(method = "getPaddleSound", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;getStatus()Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat$Status;"))
     AbstractBoat.Status paddleHook(AbstractBoat instance) {
         return hookCheckLocation(instance, false);
@@ -227,7 +240,7 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
         AbstractBoat.Status loc = this.getStatus();
         AbstractBoat.Status original_loc = loc;
 
-        if (context == null) return loc;
+        if (is_tick) openboatutils$underwaterTravelInWater = false;
 
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft == null) return loc;
@@ -237,11 +250,22 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
         if (!(vehicle instanceof AbstractBoat boat)) return loc;
 
         if (!boat.equals(instance)) return loc;
+        boolean underwater = loc == AbstractBoat.Status.UNDER_WATER
+                || loc == AbstractBoat.Status.UNDER_FLOWING_WATER;
+        boolean inWater = loc == AbstractBoat.Status.IN_WATER || underwater;
+        boolean underwaterTravel = OpenBoatUtils.instance.hasUnderwaterTravel();
+        if (is_tick) openboatutils$underwaterTravelInWater = underwaterTravel && inWater;
+
+        if (context == null) {
+            return underwaterTravel && underwater ? AbstractBoat.Status.IN_WATER : loc;
+        }
+
         if (is_tick) oncePerTick(instance, loc, minecraft);
 
         mixedInstance.openboatutils$setStepHeight(context.getStepSize());
 
         if (context.hasWaterElevation() && (is_tick || !context.getFixDoubleWaterElevation())
+                && !(underwaterTravel && inWater)
                 && this.waterLevel > instance.getY() + 0.55) {
             instance.setPos(instance.getX(), this.waterLevel += 1.0, instance.getZ());
             Vec3 velocity = instance.getDeltaMovement();
@@ -249,7 +273,11 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
             return AbstractBoat.Status.IN_WATER;
         }
 
-        if (loc == AbstractBoat.Status.UNDER_WATER || loc == AbstractBoat.Status.UNDER_FLOWING_WATER) {
+        if (OpenBoatUtils.instance.hasUnderwaterTravel() && underwater) {
+            return AbstractBoat.Status.IN_WATER;
+        }
+
+        if (underwater) {
             return loc;
         }
 

@@ -35,7 +35,7 @@ public final class SingleplayerCommands {
                     .then(ClientCommands.literal("reset").executes(SingleplayerCommands::executeBoatReset)));
             dispatcher.register(ClientCommands.literal("openboatutils")
                     .then(ClientCommands.literal("reset").executes(SingleplayerCommands::executeBoatReset)));
-            registerBoatFeedpack(dispatcher);
+            registerBoatFeedback(dispatcher);
             registerFloat(dispatcher, "defaultslipperiness", "slipperiness", ClientboundSettingsPacket.SET_DEFAULT_SLIPPERINESS);
             registerFloatAndString(dispatcher, "blockslipperiness", "slipperiness", "blocks", ClientboundSettingsPacket.SET_BLOCKS_SLIPPERINESS);
             registerBoolean(dispatcher, "aircontrol", "enabled", ClientboundSettingsPacket.SET_AIR_CONTROL);
@@ -113,24 +113,24 @@ public final class SingleplayerCommands {
         }
     }
 
-    private static void registerBoatFeedpack(CommandDispatcher<FabricClientCommandSource> dispatcher) {
-        dispatcher.register(ClientCommands.literal("boatfeedpack")
+    private static void registerBoatFeedback(CommandDispatcher<FabricClientCommandSource> dispatcher) {
+        dispatcher.register(ClientCommands.literal("boatfeedback")
                 .executes(context -> {
-                    boolean enabled = !OpenBoatUtils.instance.getBoatFeedpack();
-                    OpenBoatUtils.instance.setBoatFeedpack(enabled);
-                    return reportBoatFeedpack(context, enabled);
+                    boolean enabled = !OpenBoatUtils.instance.getBoatFeedback();
+                    OpenBoatUtils.instance.setBoatFeedback(enabled);
+                    return reportBoatFeedback(context, enabled);
                 })
                 .then(ClientCommands.argument("enabled", BoolArgumentType.bool())
                         .executes(context -> {
                             boolean enabled = BoolArgumentType.getBool(context, "enabled");
-                            OpenBoatUtils.instance.setBoatFeedpack(enabled);
-                            return reportBoatFeedpack(context, enabled);
+                            OpenBoatUtils.instance.setBoatFeedback(enabled);
+                            return reportBoatFeedback(context, enabled);
                         })));
     }
 
-    private static int reportBoatFeedpack(CommandContext<FabricClientCommandSource> context, boolean enabled) {
+    private static int reportBoatFeedback(CommandContext<FabricClientCommandSource> context, boolean enabled) {
         context.getSource().sendFeedback(Component.literal(
-                "OpenBoatUtils command feedback is now " + (enabled ? "ON" : "OFF") + "."));
+                "OpenBoatUtils: /boatfeedback command feedback is now " + (enabled ? "ON" : "OFF") + "."));
         return 1;
     }
 
@@ -408,7 +408,7 @@ public final class SingleplayerCommands {
     }
 
     private static int feedback(CommandContext<FabricClientCommandSource> context, String message) {
-        if (OpenBoatUtils.instance.getBoatFeedpack()) {
+        if (OpenBoatUtils.instance.getBoatFeedback()) {
             context.getSource().sendFeedback(Component.literal("OpenBoatUtils: " + message));
         }
         return 1;

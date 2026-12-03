@@ -59,7 +59,8 @@ public enum ClientboundSettingsPacket {
     SET_MULTI_STEPPING,
     SET_MAX_SPEED,
     SET_MAX_SPEED_RESISTANCE,
-    SET_HONEY_COMPATIBILITY;
+    SET_HONEY_COMPATIBILITY,
+    SET_UNDERWATER_TRAVEL(false);
 
     private final boolean isContext;
 
@@ -157,6 +158,7 @@ public enum ClientboundSettingsPacket {
             switch (packet) {
                 case SET_INTERPOLATION_COMPAT -> OpenBoatUtils.instance.setInterpolationCompatibility(buf.readBoolean());
                 case SET_RESET_ON_WORLD_LOAD -> OpenBoatUtils.instance.setResetOnWorldLoad(buf.readBoolean());
+                case SET_UNDERWATER_TRAVEL -> OpenBoatUtils.instance.setUnderwaterTravel(buf.readBoolean());
                 case APPLY_IMPULSE -> {
 
                     double x = buf.readDouble();

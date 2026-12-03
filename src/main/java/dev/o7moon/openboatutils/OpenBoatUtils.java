@@ -41,7 +41,8 @@ public class OpenBoatUtils extends MutableContext implements ModInitializer {
 
     private boolean interpolationCompatibility = false;
     private boolean resetOnWorldLoad = true;
-    private boolean boatFeedpack = true;
+    private boolean boatFeedback = true;
+    private boolean underwaterTravel = false;
 
     private @Nullable ISettingContext activeContext = null;
 
@@ -75,14 +76,27 @@ public class OpenBoatUtils extends MutableContext implements ModInitializer {
 
         interpolationCompatibility = false;
         resetOnWorldLoad = true;
+        underwaterTravel = false;
     }
 
-    public boolean getBoatFeedpack() {
-        return boatFeedpack;
+    public void setBoatFeedback(boolean boatFeedback) {
+        this.boatFeedback = boatFeedback;
     }
 
-    public void setBoatFeedpack(boolean boatFeedpack) {
-        this.boatFeedpack = boatFeedpack;
+    public boolean getBoatFeedback() {
+        return boatFeedback;
+    }
+
+    public boolean hasUnderwaterTravel() {
+        return underwaterTravel;
+    }
+
+    public void setUnderwaterTravel(boolean underwaterTravel) {
+        this.underwaterTravel = underwaterTravel;
+    }
+
+    public void resetUnderwaterTravel() {
+        underwaterTravel = false;
     }
 
     public static void sendVersionPacket() {

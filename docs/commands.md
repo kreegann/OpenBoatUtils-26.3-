@@ -2,6 +2,34 @@
 
 These client-side commands are available whenever OpenBoatUtils is installed on your client. They change local boat physics and do not require the server to have the mod installed.
 
+## Server-side commands
+
+The following command requires permission level 2 and is available when OpenBoatUtils is installed on the server.
+
+### `/createtrack <block> <enabled>` (`/createtrack false`)
+Continuously builds a 7x7 platform one block beneath the invoking player as they move. `<block>` is a Minecraft block state and supports block-state argument autocomplete. Use `/createtrack false` to stop building; alternatively, pass `false` after a block.
+
+- `<block>` - Minecraft block state
+- `<enabled>` - boolean
+
+Examples: `/createtrack minecraft:packed_ice true`, `/createtrack false`
+
+### `/createborder <borderBlock> <targetBlock> <enabled>` (`/createborder false`)
+For the invoking player, scans a 15-block radius and places the border block only in air beside matching target blocks. The scan checks horizontal neighbors only; it does not place blocks above or below a target. Use `/createborder false` to stop. Command blocks can target a player with `/execute as <player> run createborder ...`.
+
+- `<borderBlock>` - Minecraft block state to place
+- `<targetBlock>` - Minecraft block state whose horizontal sides are bordered
+- `<enabled>` - boolean
+
+Example: `/createborder minecraft:black_concrete minecraft:packed_ice true`
+
+### `/underwatertravel <enabled>` (`/underwatertravel true|false`)
+Enables or disables submarine mode for the invoking player. Underwater boats retain surface-water horizontal movement, avoid underwater ejection, rise while Space is held, and slowly sink otherwise. When enabled, an invisible Water Breathing effect prevents drowning without particles or an effect icon. This command requires permission level 2. A client-side command with the same syntax is available as a fallback.
+
+- `<enabled>` - boolean
+
+Example: `/underwatertravel true`
+
 ## `/reset`
 Resets all settings to their vanilla defaults.
 
@@ -86,15 +114,15 @@ Sets the boat's vertical gravity force. The vanilla value is `-0.04`, applying d
 
 Example: `/boatgravity -0.02`
 
-## `/boatfeedpack [enabled]`
-Enables or disables chat confirmations for OpenBoatUtils client commands. Omitting `<enabled>` toggles the setting. This command always confirms the new state.
+## `/boatfeedback [enabled]`
+Enables or disables chat confirmations for OpenBoatUtils commands. The client command controls client-side confirmations; the server-side version controls server command confirmations. Omitting `<enabled>` toggles the setting. This command always confirms the new state.
 
 - `<enabled>` - boolean (optional)
 
-Example: `/boatfeedpack false`
+Example: `/boatfeedback false`
 
 ## `/boatreset` (`/obu reset`, `/openboatutils reset`)
-Resets all boat settings and contexts to vanilla defaults, including gravity (`-0.04`). Chat confirmation follows `/boatfeedpack`.
+Resets all boat settings and contexts to vanilla defaults, including gravity (`-0.04`), and disables underwater travel. Chat confirmation follows `/boatfeedback`.
 
 ## `/setyawaccel <accel>`
 Sets the boat's angular (turning) acceleration. The vanilla value is `1.0`.

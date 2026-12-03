@@ -8,29 +8,71 @@ import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.o7moon.openboatutils.network.ClientboundContextPacket;
 import dev.o7moon.openboatutils.network.ClientboundSettingsPacket;
 import dev.o7moon.openboatutils.network.PlayByteBufChannel;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.blocks.BlockStateArgument;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 public final class ServerCommands {
+    private record BorderConfig(BlockState borderState, BlockState targetState) {}
+
+    private static final Map<UUID, BlockState> ACTIVE_TRACKS = new HashMap<>();
+    private static final Map<UUID, BorderConfig> ACTIVE_BORDERS = new HashMap<>();
+    private static final Set<UUID> UNDERWATER_TRAVEL = new HashSet<>();
+    private static final BlockPos.MutableBlockPos BORDER_SCAN_CENTER = new BlockPos.MutableBlockPos();
+    private static final BlockPos.MutableBlockPos BORDER_SCAN_TARGET = new BlockPos.MutableBlockPos();
+    private static final BlockPos.MutableBlockPos BORDER_SCAN_NEIGHBOR = new BlockPos.MutableBlockPos();
+    private static int borderScanTicks;
+
     private ServerCommands() {}
 
     public static void registerCommands() {
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            tickCreateTracks(server);
+            if ((++borderScanTicks & 1) == 0) {
+                tickCreateBorders(server);
+            }
+            reapplyUnderwaterTravelEffects(server);
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ACTIVE_TRACKS.remove(handler.player.getUUID());
+            ACTIVE_BORDERS.remove(handler.player.getUUID());
+            UNDERWATER_TRAVEL.remove(handler.player.getUUID());
+            handler.player.removeEffect(MobEffects.WATER_BREATHING);
+        });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            registerBoatFeedback(dispatcher);
+            registerUnderwaterTravel(dispatcher);
             registerNoArgumentContext(dispatcher, "reset", ClientboundContextPacket.RESET_ALL_CONTEXTS);
             registerNoArgumentContext(dispatcher, "boatreset", ClientboundContextPacket.RESET_ALL_CONTEXTS);
             dispatcher.register(Commands.literal("obu")
@@ -89,7 +131,244 @@ public final class ServerCommands {
             registerFloat(dispatcher, "setmaxspeed", "maxspeed", ClientboundSettingsPacket.SET_MAX_SPEED);
             registerFloat(dispatcher, "setmaxspeedresistance", "resistance", ClientboundSettingsPacket.SET_MAX_SPEED_RESISTANCE);
             registerBoolean(dispatcher, "sethoneycompat", "enabled", ClientboundSettingsPacket.SET_HONEY_COMPATIBILITY);
+            dispatcher.register(Commands.literal("createtrack")
+                    .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                    .then(Commands.literal("false")
+                            .executes(context -> executeCreateTrack(context, null, false)))
+                    .then(Commands.argument("block", BlockStateArgument.block(registryAccess))
+                            .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                    .executes(context -> executeCreateTrack(
+                                            context,
+                                            BlockStateArgument.getBlock(context, "block").getState(),
+                                            BoolArgumentType.getBool(context, "enabled"))))));
+            var borderEnabledArgument = Commands.argument("enabled", BoolArgumentType.bool())
+                    .executes(context -> {
+                        BorderConfig config = null;
+                        if (BoolArgumentType.getBool(context, "enabled")) {
+                            config = new BorderConfig(
+                                    BlockStateArgument.getBlock(context, "borderBlock").getState(),
+                                    BlockStateArgument.getBlock(context, "targetBlock").getState());
+                        }
+                        return executeCreateBorder(context, config);
+                    });
+            dispatcher.register(Commands.literal("createborder")
+                    .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                    .then(Commands.literal("false")
+                            .executes(context -> executeCreateBorder(context, null)))
+                    .then(Commands.argument("borderBlock", BlockStateArgument.block(registryAccess))
+                            .then(Commands.argument("targetBlock", BlockStateArgument.block(registryAccess))
+                                    .then(borderEnabledArgument))));
         });
+    }
+
+    private static int executeCreateTrack(
+            CommandContext<CommandSourceStack> context,
+            @Nullable BlockState blockState,
+            boolean enabled
+    ) {
+        CommandSourceStack source = context.getSource();
+        Entity entity = source.getEntity();
+        ServerPlayer player = entity instanceof ServerPlayer serverPlayer
+                ? serverPlayer
+                : source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.literal("This command can only be used by a player."));
+            return 0;
+        }
+
+        if (enabled) {
+            ACTIVE_TRACKS.put(player.getUUID(), blockState);
+        } else {
+            ACTIVE_TRACKS.remove(player.getUUID());
+        }
+
+        if (OpenBoatUtils.instance.getBoatFeedback()) {
+            String message = enabled
+                    ? "Track building enabled with " + blockState.getBlock() + "."
+                    : "Track building disabled.";
+            source.sendSuccess(() -> Component.literal("OpenBoatUtils: " + message), false);
+        }
+        return 1;
+    }
+
+    private static void tickCreateTracks(MinecraftServer server) {
+        for (Map.Entry<UUID, BlockState> entry : ACTIVE_TRACKS.entrySet()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            if (player == null) continue;
+
+            BlockPos center = player.blockPosition().below();
+            BlockState blockState = entry.getValue();
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    BlockPos position = center.offset(dx, 0, dz);
+                    if (!player.level().getBlockState(position).equals(blockState)) {
+                        player.level().setBlock(position, blockState, 3);
+                    }
+                }
+            }
+        }
+    }
+
+    private static int executeCreateBorder(
+            CommandContext<CommandSourceStack> context,
+            @Nullable BorderConfig config
+    ) {
+        CommandSourceStack source = context.getSource();
+        Entity entity = source.getEntity();
+        ServerPlayer player = entity instanceof ServerPlayer serverPlayer
+                ? serverPlayer
+                : source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.literal("This command can only be used as a player."));
+            return 0;
+        }
+
+        if (config != null) {
+            ACTIVE_BORDERS.put(player.getUUID(), config);
+        } else {
+            ACTIVE_BORDERS.remove(player.getUUID());
+        }
+
+        if (OpenBoatUtils.instance.getBoatFeedback()) {
+            String message = config != null
+                    ? "Border building enabled around " + config.targetState().getBlock()
+                    + " using " + config.borderState().getBlock() + "."
+                    : "Border building disabled.";
+            source.sendSuccess(() -> Component.literal("OpenBoatUtils: " + message), false);
+        }
+        return 1;
+    }
+
+    private static void tickCreateBorders(MinecraftServer server) {
+        for (Map.Entry<UUID, BorderConfig> entry : ACTIVE_BORDERS.entrySet()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            if (player == null) continue;
+
+            BORDER_SCAN_CENTER.set(player.getX(), player.getY(), player.getZ());
+            BorderConfig config = entry.getValue();
+            Block targetBlock = config.targetState().getBlock();
+            BlockState borderState = config.borderState();
+            for (int dx = -15; dx <= 15; dx++) {
+                for (int dy = -15; dy <= 15; dy++) {
+                    for (int dz = -15; dz <= 15; dz++) {
+                        BORDER_SCAN_TARGET.setWithOffset(BORDER_SCAN_CENTER, dx, dy, dz);
+                        if (!player.level().getBlockState(BORDER_SCAN_TARGET).is(targetBlock)) continue;
+
+                        placeBorderIfAir(player, BORDER_SCAN_TARGET, 1, 0, 0, borderState);
+                        placeBorderIfAir(player, BORDER_SCAN_TARGET, -1, 0, 0, borderState);
+                        placeBorderIfAir(player, BORDER_SCAN_TARGET, 0, 0, 1, borderState);
+                        placeBorderIfAir(player, BORDER_SCAN_TARGET, 0, 0, -1, borderState);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void placeBorderIfAir(
+            ServerPlayer player,
+            BlockPos.MutableBlockPos targetPosition,
+            int dx,
+            int dy,
+            int dz,
+            BlockState borderState
+    ) {
+        BORDER_SCAN_NEIGHBOR.setWithOffset(targetPosition, dx, dy, dz);
+        if (player.level().getBlockState(BORDER_SCAN_NEIGHBOR).isAir()) {
+            player.level().setBlock(BORDER_SCAN_NEIGHBOR, borderState, 3);
+        }
+    }
+
+    private static void reapplyUnderwaterTravelEffects(MinecraftServer server) {
+        for (UUID playerId : UNDERWATER_TRAVEL) {
+            ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+            if (player != null && !player.hasEffect(MobEffects.WATER_BREATHING)) {
+                player.addEffect(new MobEffectInstance(
+                        MobEffects.WATER_BREATHING,
+                        MobEffectInstance.INFINITE_DURATION,
+                        0,
+                        false,
+                        false,
+                        false
+                ));
+            }
+        }
+    }
+
+    public static boolean isUnderwaterTravelEnabled(UUID playerId) {
+        return UNDERWATER_TRAVEL.contains(playerId);
+    }
+
+    private static void registerBoatFeedback(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("boatfeedback")
+                .executes(context -> {
+                    boolean enabled = !OpenBoatUtils.instance.getBoatFeedback();
+                    OpenBoatUtils.instance.setBoatFeedback(enabled);
+                    return reportBoatFeedback(context, enabled);
+                })
+                .then(Commands.argument("enabled", BoolArgumentType.bool())
+                        .executes(context -> {
+                            boolean enabled = BoolArgumentType.getBool(context, "enabled");
+                            OpenBoatUtils.instance.setBoatFeedback(enabled);
+                            return reportBoatFeedback(context, enabled);
+                        })));
+    }
+
+    private static int reportBoatFeedback(CommandContext<CommandSourceStack> context, boolean enabled) {
+        context.getSource().sendSuccess(() -> Component.literal(
+                "OpenBoatUtils: /boatfeedback command feedback is now " + (enabled ? "ON" : "OFF") + "."), false);
+        return 1;
+    }
+
+    private static void registerUnderwaterTravel(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("underwatertravel")
+                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                .then(Commands.argument("enabled", BoolArgumentType.bool())
+                        .executes(context -> executeUnderwaterTravel(
+                                context, BoolArgumentType.getBool(context, "enabled")))));
+    }
+
+    private static int executeUnderwaterTravel(
+            CommandContext<CommandSourceStack> context,
+            boolean enabled
+    ) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        Entity entity = source.getEntity();
+        ServerPlayer player = entity instanceof ServerPlayer serverPlayer
+                ? serverPlayer
+                : source.getPlayerOrException();
+        if (!OpenBoatUtils.SETTING_CHANNEL.canSend(player)) {
+            source.sendFailure(Component.literal("The target player does not have OpenBoatUtils installed and connected."));
+            return 0;
+        }
+
+        if (enabled) {
+            UNDERWATER_TRAVEL.add(player.getUUID());
+            player.addEffect(new MobEffectInstance(
+                    MobEffects.WATER_BREATHING,
+                    MobEffectInstance.INFINITE_DURATION,
+                    0,
+                    false,
+                    false,
+                    false
+            ));
+        } else {
+            UNDERWATER_TRAVEL.remove(player.getUUID());
+            player.removeEffect(MobEffects.WATER_BREATHING);
+        }
+        sendUnderwaterTravelSetting(player, enabled);
+
+        if (OpenBoatUtils.instance.getBoatFeedback()) {
+            source.sendSuccess(() -> Component.literal(
+                    "OpenBoatUtils: Underwater travel " + (enabled ? "enabled." : "disabled.")), false);
+        }
+        return 1;
+    }
+
+    private static void sendUnderwaterTravelSetting(ServerPlayer player, boolean enabled) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeShort(ClientboundSettingsPacket.SET_UNDERWATER_TRAVEL.ordinal());
+        buf.writeBoolean(enabled);
+        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, buf);
     }
 
     private static void registerNoArgument(
@@ -342,6 +621,16 @@ public final class ServerCommands {
             ClientboundContextPacket packet,
             Identifier identifier
     ) {
+        if (packet == ClientboundContextPacket.RESET_ALL_CONTEXTS) {
+            resolveTargets(context.getSource()).forEach(player -> {
+                ACTIVE_BORDERS.remove(player.getUUID());
+                UNDERWATER_TRAVEL.remove(player.getUUID());
+                player.removeEffect(MobEffects.WATER_BREATHING);
+                if (OpenBoatUtils.SETTING_CHANNEL.canSend(player)) {
+                    sendUnderwaterTravelSetting(player, false);
+                }
+            });
+        }
         String confirmation = identifier == null
                 ? "All boat settings reset to vanilla defaults."
                 : packet.name().toLowerCase() + " applied to " + identifier + ".";
