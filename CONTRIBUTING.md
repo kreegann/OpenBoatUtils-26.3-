@@ -10,7 +10,7 @@ if you want to contribute something from the above list and you are able to main
 # hard rules & other
 i have rules for myself that openboatutils *must* follow, which you also need to account for when making contributions:
 - *never* do any modifications from vanilla unless the server has sent a packet wanting this behaviour. this involves making sure that, if you add or change a setting, it properly resets, and that it's default behaviour matches vanilla.
-- modifications have to work and be tested on every supported minecraft version. at current this means you need to make your modification both in `boatmixin.java` and 1.21.3's `abstractboatmixin.java`, but im going to work on merging these into something more workable. the exception to this rule is modifications intended to make new versions behave like older ones, like interpolation compatibility, where the old versions already have the expected behaviour, these do not need implementations on those versions but still need testing.
+- modifications have to work and be tested on the supported minecraft version (currently 26.3). This is a single-version project; keep Minecraft API references in Mojang names and implement changes in the shared source tree. Compatibility settings that reproduce older behavior still need to work on the current version.
 
 this is open source software and i can't really tell you what not to do if you decide to fork, but please read the forking section below.
 

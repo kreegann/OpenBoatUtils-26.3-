@@ -1,7 +1,8 @@
 package dev.o7moon.openboatutils;
 
-import net.minecraft.block.Blocks;
-import net.minecraft.registry.Registries;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 
 public enum Modes {
     BROKEN_SLIME_RALLY,//0
@@ -32,7 +33,10 @@ public enum Modes {
     ;
 
     public static void setMode(Modes mode) {
-        MutableContext context = OpenBoatUtils.instance;
+        ISettingContext activeContext = OpenBoatUtils.instance.getActiveContext();
+        MutableContext context = activeContext instanceof MutableContext mutableContext
+                ? mutableContext
+                : OpenBoatUtils.instance;
 
         switch (mode) {
             case RALLY -> context
@@ -50,7 +54,7 @@ public enum Modes {
             case BA_NOFD -> context
                     .setFallDamage(false)
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.98f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.98f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true);
 
@@ -64,7 +68,7 @@ public enum Modes {
             case BA_BLUE_NOFD -> context
                     .setFallDamage(false)
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.989f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.989f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true);
 
@@ -77,13 +81,13 @@ public enum Modes {
 
             case BA -> context
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.98f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.98f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true);
 
             case BA_BLUE -> context
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.989f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.989f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true);
 
@@ -104,7 +108,7 @@ public enum Modes {
             case BROKEN_SLIME_BA_NOFD -> context
                     .setFallDamage(false)
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.98f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.98f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true)
                     .breakSlimePlease();
@@ -120,7 +124,7 @@ public enum Modes {
             case BROKEN_SLIME_BA_BLUE_NOFD -> context
                     .setFallDamage(false)
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.989f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.989f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true)
                     .breakSlimePlease();
@@ -135,27 +139,27 @@ public enum Modes {
 
             case BROKEN_SLIME_BA -> context
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.98f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.98f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true)
                     .breakSlimePlease();
 
             case BROKEN_SLIME_BA_BLUE -> context
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.989f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.989f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true)
                     .breakSlimePlease();
 
             case JUMP_BLOCKS -> context
-                    .setBlockSetting(Registries.BLOCK.getId(Blocks.ORANGE_CONCRETE), PerBlockSettingType.JUMP_FORCE, 0.36f)
-                    .setBlockSetting(Registries.BLOCK.getId(Blocks.BLACK_CONCRETE), PerBlockSettingType.JUMP_FORCE, 0.0f)
-                    .setBlockSetting(Registries.BLOCK.getId(Blocks.GREEN_CONCRETE), PerBlockSettingType.JUMP_FORCE, 0.5f)
-                    .setBlockSetting(Registries.BLOCK.getId(Blocks.YELLOW_CONCRETE), PerBlockSettingType.JUMP_FORCE, 0.18f);
+                    .setBlockSetting(Identifier.parse("minecraft:orange_concrete"), PerBlockSettingType.JUMP_FORCE, 0.36f)
+                    .setBlockSetting(Identifier.parse("minecraft:black_concrete"), PerBlockSettingType.JUMP_FORCE, 0.0f)
+                    .setBlockSetting(Identifier.parse("minecraft:green_concrete"), PerBlockSettingType.JUMP_FORCE, 0.5f)
+                    .setBlockSetting(Identifier.parse("minecraft:yellow_concrete"), PerBlockSettingType.JUMP_FORCE, 0.18f);
 
             case BOOSTER_BLOCKS -> context
-                    .setBlockSetting(Registries.BLOCK.getId(Blocks.MAGENTA_GLAZED_TERRACOTTA), PerBlockSettingType.FORWARDS_ACCEL, 0.08f)
-                    .setBlockSetting(Registries.BLOCK.getId(Blocks.LIGHT_GRAY_GLAZED_TERRACOTTA), PerBlockSettingType.YAW_ACCEL, 0.08f);
+                    .setBlockSetting(Identifier.parse("minecraft:magenta_glazed_terracotta"), PerBlockSettingType.FORWARDS_ACCEL, 0.08f)
+                    .setBlockSetting(Identifier.parse("minecraft:light_gray_glazed_terracotta"), PerBlockSettingType.YAW_ACCEL, 0.08f);
 
             case DEFAULT_ICE -> context.setDefaultSlipperiness(0.98f);
 
@@ -168,14 +172,14 @@ public enum Modes {
             case BA_JANKLESS -> context
                     .setStepWhileFalling(true)
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.98f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.98f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true);
 
             case BA_BLUE_JANKLESS -> context
                     .setStepWhileFalling(true)
                     .setAirControl(true)
-                    .setBlockSlipperiness(Registries.BLOCK.getId(Blocks.AIR), 0.989f)
+                    .setBlockSlipperiness(BuiltInRegistries.BLOCK.getKey(Blocks.AIR), 0.989f)
                     .setStepSize(1.25f)
                     .setWaterElevation(true);
 

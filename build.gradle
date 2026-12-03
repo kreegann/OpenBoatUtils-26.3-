@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.11-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom' version '1.17.21'
     id 'maven-publish'
 }
 
@@ -16,10 +16,9 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 
 def rawVersion = project.findProperty("mod_version")
@@ -32,17 +31,19 @@ processResources {
     inputs.property "minecraft_version", project.minecraft_version
     inputs.property "minecraft_version_allowed_range", project.minecraft_version_allowed_range
     inputs.property "loader_version", project.loader_version
+    inputs.property "fabric_version", project.fabric_version
     filteringCharset "UTF-8"
 
     filesMatching("fabric.mod.json") {
         expand "version": project.version,
                 "minecraft_version": project.minecraft_version,
                 "minecraft_version_allowed_range": project.minecraft_version_allowed_range,
-                "loader_version": project.loader_version
+                "loader_version": project.loader_version,
+                "fabric_version": project.fabric_version
     }
 }
 
-def targetJavaVersion = 21
+def targetJavaVersion = 25
 tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
     if (targetJavaVersion >= 10 || JavaVersion.current().isJava10Compatible()) {
@@ -84,24 +85,7 @@ publishing {
 
 loom {
     runConfigs.all {
-        ideConfigGenerated true // Run configurations are not created for subprojects by default
-        runDir "../../run" // Use a shared run folder and just create separate worlds
-    }
-}
-
-stonecutter {
-    replacements.string(
-            current.parsed.matches('>=1.21.3'),
-            "!boat_entity"
-    ) {
-        replace 'BoatEntity', 'AbstractBoatEntity'
-    }
-
-    replacements.string(
-            current.parsed.matches('>=1.21.9'),
-            "!honey_mapping"
-    ) {
-        replace 'method_65067', 'getOldVelocityY'
-        replace 'method_65068', 'getNewVelocityY'
+        ideConfigGenerated true
+        runDir "run"
     }
 }

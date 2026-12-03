@@ -1,6 +1,6 @@
 # Commands
 
-These commands are only available in singleplayer, and on servers with the openboatutils mod installed.
+These client-side commands are available whenever OpenBoatUtils is installed on your client. They change local boat physics and do not require the server to have the mod installed.
 
 ## `/reset`
 Resets all settings to their vanilla defaults.
@@ -79,11 +79,21 @@ Clears all custom slipperiness values and resets them to defaults.
 Example: `/clearslipperiness`
 
 ## `/boatgravity <gravity>`
-Sets the strength of gravity applied to the boat. The vanilla value is `-0.03999999910593033` (yes).
+Sets the boat's vertical gravity force. The vanilla value is `-0.04`, applying downward acceleration.
 
 - `<gravity>` - double
 
 Example: `/boatgravity -0.02`
+
+## `/boatfeedpack [enabled]`
+Enables or disables chat confirmations for OpenBoatUtils client commands. Omitting `<enabled>` toggles the setting. This command always confirms the new state.
+
+- `<enabled>` - boolean (optional)
+
+Example: `/boatfeedpack false`
+
+## `/boatreset` (`/obu reset`, `/openboatutils reset`)
+Resets all boat settings and contexts to vanilla defaults, including gravity (`-0.04`). Chat confirmation follows `/boatfeedpack`.
 
 ## `/setyawaccel <accel>`
 Sets the boat's angular (turning) acceleration. The vanilla value is `1.0`.
@@ -221,7 +231,7 @@ Enables or disables stepping up blocks while falling.
 Example: `/stepwhilefalling true`
 
 ## `/setinterpolationten <enabled>` <Badge type="tip" text="^1.21.3" />
-Changes the interpolation steps from 3 to 10 to replicate pre 1.21.3 behaviour.
+Changes boat interpolation from the vanilla 3 steps to 10 to replicate pre-1.21.3 behaviour.
 
 - `<enabled>` - boolean
 

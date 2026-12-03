@@ -1,6 +1,6 @@
 package dev.o7moon.openboatutils;
 
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 
 public class StoredContext extends MutableContext {
 

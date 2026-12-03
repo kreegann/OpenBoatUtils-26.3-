@@ -3,7 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.o7moon.openboatutils.mixin",
   "compatibilityLevel": "JAVA_17",
-  "refmap": "OpenBoatUtils-refmap.json",
   "mixins": [
     "ServerPlayNetworkHandlerMixin"
   ],
@@ -14,12 +13,7 @@
     "EntityMixin",
     "BoatRendererMixin",
     "HoneyBlockMixin",
-    //? >=1.21.3 {
-    /*,"BoatRenderStateMixin"
-    *///? }
-    //? >=1.21.5 {
-    /*,"PositionInterpolatorAccessor"
-    *///?}
+    "BoatRenderStateMixin"
   ],
   "injectors": {
     "defaultRequire": 1,

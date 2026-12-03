@@ -1,9 +1,9 @@
 package dev.o7moon.openboatutils;
 
-import net.minecraft.block.Block;
-import net.minecraft.entity.EntityType;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -56,9 +56,9 @@ public interface ISettingContext {
     static Map<Identifier, Float> getVanillaSlipperinessMap() {
         Map<Identifier, Float> map = new HashMap<>();
 
-        for (Block b : Registries.BLOCK.stream().toList()) {
-            if (b.getSlipperiness() != 0.6f){
-                map.put(Registries.BLOCK.getId(b), b.getSlipperiness());
+        for (Block b : BuiltInRegistries.BLOCK.stream().toList()) {
+            if (b.getFriction() != 0.6f){
+                map.put(BuiltInRegistries.BLOCK.getKey(b), b.getFriction());
             }
         }
 
@@ -76,7 +76,7 @@ public interface ISettingContext {
             @Override public float getDefaultSlipperiness() { return 0.6f; }
             @Override public float getJumpForce() { return 0; }
             @Override public float getStepSize() { return 0; }
-            @Override public double getGravityForce() { return -0.03999999910593033; }
+            @Override public double getGravityForce() { return -0.04; }
             @Override public float getYawAccel() { return 1f; }
             @Override public float getForwardAccel() { return 0.04f; }
             @Override public float getBackwardAccel() { return 0.005f; }

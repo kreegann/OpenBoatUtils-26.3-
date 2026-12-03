@@ -109,7 +109,7 @@ There is a list of modes and more information [here](/modes).
 ***
 
 ### Set Gravity
-Sets the magnitude of the gravity force. the vanilla value is `-0.03999999910593033` (yes).
+Sets the boat's vertical gravity force. The vanilla value is `-0.04`, applying downward acceleration.
 
 | Packet ID | Gravity (default above) |
 |-----------|-------------------------|
@@ -331,7 +331,7 @@ This affects *all* boats and is handled completely separately to contexts, a res
 :::
 
 ::: details Why do this?
-Before 1.21.3 boats interpolated over 10 ticks, after this point it was changed to 3 ticks by mojang.
+Before 1.21.3 boats interpolated over 10 ticks, after this point it was changed to 3 ticks by Mojang. On Minecraft 26.3, this setting selects 10 interpolation steps instead of the vanilla 3.
 Most servers will set this to true upon join to replicate the pre 1.21.3 behaviour which is usually essential for racing.
 :::
 

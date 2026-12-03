@@ -4,26 +4,6 @@ pluginManagement {
             name = 'Fabric'
             url = 'https://maven.fabricmc.net/'
         }
-        maven{
-            url = "https://maven.kikugie.dev/releases"
-        }
-
         gradlePluginPortal()
     }
-}
-
-plugins {
-    id("dev.kikugie.stonecutter").version "0.9"
-}
-
-stonecutter {
-    kotlinController = false
-    centralScript = "build.gradle"
-
-    shared {
-        versions "1.21", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.9"
-        vcsVersion = "1.21"
-    }
-
-    create rootProject
 }

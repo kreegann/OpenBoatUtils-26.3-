@@ -1,727 +1,416 @@
 package dev.o7moon.openboatutils;
 
-import com.mojang.brigadier.arguments.*;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
 import dev.o7moon.openboatutils.network.ClientboundContextPacket;
 import dev.o7moon.openboatutils.network.ClientboundSettingsPacket;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
+import io.netty.buffer.Unpooled;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 
-import static net.minecraft.server.command.CommandManager.argument;
-import static net.minecraft.server.command.CommandManager.literal;
+import java.util.Arrays;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
-public class SingleplayerCommands {
-    public static void registerCommands(){
-        CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> {
-            dispatcher.register(
-                    literal("stepsize").then(
-                            argument("size", FloatArgumentType.floatArg()).executes(ctx ->
-                            {
-                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                if (player == null) return 0;
-                                PacketByteBuf packet = PacketByteBufs.create();
-                                packet.writeShort(ClientboundSettingsPacket.SET_STEP_HEIGHT.ordinal());
-                                packet.writeFloat(FloatArgumentType.getFloat(ctx, "size"));
-                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                return 1;
-                            })
-                    )
-            );
+public final class SingleplayerCommands {
+    private SingleplayerCommands() {}
 
-            dispatcher.register(
-                    literal("reset").executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.RESET.ordinal());
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    })
-            );
-
-            dispatcher.register(
-                    literal("defaultslipperiness").then(argument("slipperiness", FloatArgumentType.floatArg()).executes(ctx -> {
-                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                if (player == null) return 0;
-                                PacketByteBuf packet = PacketByteBufs.create();
-                                packet.writeShort(ClientboundSettingsPacket.SET_DEFAULT_SLIPPERINESS.ordinal());
-                                packet.writeFloat(FloatArgumentType.getFloat(ctx, "slipperiness"));
-                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                return 1;
-                            })
-                    )
-            );
-
-            dispatcher.register(
-                    literal("blockslipperiness").then(argument("slipperiness", FloatArgumentType.floatArg()).then(argument("blocks", StringArgumentType.greedyString()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_BLOCKS_SLIPPERINESS.ordinal());
-                        packet.writeFloat(FloatArgumentType.getFloat(ctx,"slipperiness"));
-                        packet.writeString(StringArgumentType.getString(ctx,"blocks").trim());
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    })))
-            );
-
-            dispatcher.register(
-                    literal("aircontrol").then(argument("enabled", BoolArgumentType.bool()).executes(ctx-> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_AIR_CONTROL.ordinal());
-                        packet.writeBoolean(BoolArgumentType.getBool(ctx, "enabled"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("waterelevation").then(argument("enabled", BoolArgumentType.bool()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_BOAT_WATER_ELEVATION.ordinal());
-                        packet.writeBoolean(BoolArgumentType.getBool(ctx, "enabled"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("falldamage").then(argument("enabled", BoolArgumentType.bool()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_BOAT_FALL_DAMAGE.ordinal());
-                        packet.writeBoolean(BoolArgumentType.getBool(ctx, "enabled"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("jumpforce").then(argument("force", FloatArgumentType.floatArg()).executes(ctx -> {
-                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                if (player == null) return 0;
-                                PacketByteBuf packet = PacketByteBufs.create();
-                                packet.writeShort(ClientboundSettingsPacket.SET_BOAT_JUMP_FORCE.ordinal());
-                                packet.writeFloat(FloatArgumentType.getFloat(ctx, "force"));
-                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                return 1;
-                            })
-                    )
-            );
-
-            dispatcher.register(
-                    literal("boatmode").then(argument("mode", StringArgumentType.string()).executes(ctx-> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        Modes mode;
-                        try {
-                            mode = Modes.valueOf(StringArgumentType.getString(ctx, "mode"));
-                        } catch (Exception e) {
-                            String valid_modes = "";
-                            for (Modes m : Modes.values()) {
-                                valid_modes += m.toString() + " ";
-                            }
-                            ctx.getSource().sendMessage(Text.literal("Invalid mode! Valid modes are: "+valid_modes));
-                            return 0;
-                        }
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_MODE.ordinal());
-                        packet.writeShort(mode.ordinal());
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("boatgravity").then(argument("gravity", DoubleArgumentType.doubleArg()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_GRAVITY.ordinal());
-                        packet.writeDouble(DoubleArgumentType.getDouble(ctx, "gravity"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setyawaccel").then(argument("accel", FloatArgumentType.floatArg()).executes(ctx -> {
-                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                if (player == null) return 0;
-                                PacketByteBuf packet = PacketByteBufs.create();
-                                packet.writeShort(ClientboundSettingsPacket.SET_YAW_ACCEL.ordinal());
-                                packet.writeFloat(FloatArgumentType.getFloat(ctx, "accel"));
-                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                return 1;
-                            })
-                    )
-            );
-
-            dispatcher.register(
-                    literal("setforwardaccel").then(argument("accel", FloatArgumentType.floatArg()).executes(ctx -> {
-                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                if (player == null) return 0;
-                                PacketByteBuf packet = PacketByteBufs.create();
-                                packet.writeShort(ClientboundSettingsPacket.SET_FORWARD_ACCEL.ordinal());
-                                packet.writeFloat(FloatArgumentType.getFloat(ctx, "accel"));
-                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                return 1;
-                            })
-                    )
-            );
-
-            dispatcher.register(
-                    literal("setbackwardaccel").then(argument("accel", FloatArgumentType.floatArg()).executes(ctx -> {
-                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                if (player == null) return 0;
-                                PacketByteBuf packet = PacketByteBufs.create();
-                                packet.writeShort(ClientboundSettingsPacket.SET_BACKWARD_ACCEL.ordinal());
-                                packet.writeFloat(FloatArgumentType.getFloat(ctx, "accel"));
-                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                return 1;
-                            })
-                    )
-            );
-
-            dispatcher.register(
-                    literal("setturnforwardaccel").then(argument("accel", FloatArgumentType.floatArg()).executes(ctx -> {
-                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                if (player == null) return 0;
-                                PacketByteBuf packet = PacketByteBufs.create();
-                                packet.writeShort(ClientboundSettingsPacket.SET_TURN_ACCEL.ordinal());
-                                packet.writeFloat(FloatArgumentType.getFloat(ctx, "accel"));
-                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                return 1;
-                            })
-                    )
-            );
-
-            dispatcher.register(
-                    literal("allowaccelstacking").then(argument("allow", BoolArgumentType.bool()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.ALLOW_ACCEL_STACKING.ordinal());
-                        packet.writeBoolean(BoolArgumentType.getBool(ctx, "allow"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(literal("sendversionpacket").executes(ctx->{
-                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                if (player == null) return 0;
-                PacketByteBuf packet = PacketByteBufs.create();
-                packet.writeShort(ClientboundSettingsPacket.RESEND_VERSION.ordinal());
-                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                return 1;
+    public static void registerCommands() {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            registerFloat(dispatcher, "stepsize", "size", ClientboundSettingsPacket.SET_STEP_HEIGHT);
+            registerBoatReset(dispatcher, "reset");
+            registerBoatReset(dispatcher, "boatreset");
+            dispatcher.register(ClientCommands.literal("obu")
+                    .then(ClientCommands.literal("reset").executes(SingleplayerCommands::executeBoatReset)));
+            dispatcher.register(ClientCommands.literal("openboatutils")
+                    .then(ClientCommands.literal("reset").executes(SingleplayerCommands::executeBoatReset)));
+            registerBoatFeedpack(dispatcher);
+            registerFloat(dispatcher, "defaultslipperiness", "slipperiness", ClientboundSettingsPacket.SET_DEFAULT_SLIPPERINESS);
+            registerFloatAndString(dispatcher, "blockslipperiness", "slipperiness", "blocks", ClientboundSettingsPacket.SET_BLOCKS_SLIPPERINESS);
+            registerBoolean(dispatcher, "aircontrol", "enabled", ClientboundSettingsPacket.SET_AIR_CONTROL);
+            registerBoolean(dispatcher, "waterelevation", "enabled", ClientboundSettingsPacket.SET_BOAT_WATER_ELEVATION);
+            registerBoolean(dispatcher, "falldamage", "enabled", ClientboundSettingsPacket.SET_BOAT_FALL_DAMAGE);
+            registerFloat(dispatcher, "jumpforce", "force", ClientboundSettingsPacket.SET_BOAT_JUMP_FORCE);
+            registerMode(dispatcher, "boatmode", ClientboundSettingsPacket.SET_MODE);
+            registerDouble(dispatcher, "boatgravity", "gravity", ClientboundSettingsPacket.SET_GRAVITY);
+            registerFloat(dispatcher, "setyawaccel", "accel", ClientboundSettingsPacket.SET_YAW_ACCEL);
+            registerFloat(dispatcher, "setforwardaccel", "accel", ClientboundSettingsPacket.SET_FORWARD_ACCEL);
+            registerFloat(dispatcher, "setbackwardaccel", "accel", ClientboundSettingsPacket.SET_BACKWARD_ACCEL);
+            registerFloat(dispatcher, "setturnforwardaccel", "accel", ClientboundSettingsPacket.SET_TURN_ACCEL);
+            registerBoolean(dispatcher, "allowaccelstacking", "allow", ClientboundSettingsPacket.ALLOW_ACCEL_STACKING);
+            dispatcher.register(ClientCommands.literal("sendversionpacket").executes(context -> {
+                try {
+                    OpenBoatUtils.sendVersionPacket();
+                    return feedback(context, "Version packet sent.");
+                } catch (RuntimeException exception) {
+                    OpenBoatUtils.LOG.error("Failed to send the OpenBoatUtils version packet", exception);
+                    context.getSource().sendError(Component.literal("Could not send the version packet."));
+                    return 0;
+                }
             }));
-
-            dispatcher.register(
-                    literal("underwatercontrol").then(argument("enabled",BoolArgumentType.bool()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_UNDERWATER_CONTROL.ordinal());
-                        packet.writeBoolean(BoolArgumentType.getBool(ctx, "enabled"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("surfacewatercontrol").then(argument("enabled", BoolArgumentType.bool()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_SURFACE_WATER_CONTROL.ordinal());
-                        packet.writeBoolean(BoolArgumentType.getBool(ctx, "enabled"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("exclusiveboatmode").then(argument("mode",StringArgumentType.string()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        Modes mode;
-                        try {
-                            mode = Modes.valueOf(StringArgumentType.getString(ctx, "mode"));
-                        } catch (Exception e) {
-                            String valid_modes = "";
-                            for (Modes m : Modes.values()) {
-                                valid_modes += m.toString() + " ";
-                            }
-                            ctx.getSource().sendMessage(Text.literal("Invalid mode! Valid modes are: "+valid_modes));
-                            return 0;
-                        }
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_EXCLUSIVE_MODE.ordinal());
-                        packet.writeShort(mode.ordinal());
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("coyotetime").then(argument("ticks", IntegerArgumentType.integer()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        int time = IntegerArgumentType.getInteger(ctx,"ticks");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_COYOTE_TIME.ordinal());
-                        packet.writeInt(time);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("waterjumping").then(argument("enabled", BoolArgumentType.bool()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_WATER_JUMPING.ordinal());
-                        packet.writeBoolean(BoolArgumentType.getBool(ctx, "enabled"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("swimforce").then(argument("force", FloatArgumentType.floatArg()).executes(ctx -> {
-                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                if (player == null) return 0;
-                                PacketByteBuf packet = PacketByteBufs.create();
-                                packet.writeShort(ClientboundSettingsPacket.SET_SWIM_FORCE.ordinal());
-                                packet.writeFloat(FloatArgumentType.getFloat(ctx, "force"));
-                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                return 1;
-                            })
-                    )
-            );
-
-            dispatcher.register(
-                    literal("removeblockslipperiness").then(argument("blocks", StringArgumentType.greedyString()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.REMOVE_BLOCKS_SLIPPERINESS.ordinal());
-                        packet.writeString(StringArgumentType.getString(ctx,"blocks").trim());
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("clearslipperiness").executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.CLEAR_SLIPPERINESS.ordinal());
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    })
-            );
-
-            dispatcher.register(
-                    literal("modeseries").then(argument("modes", StringArgumentType.greedyString()).executes(ctx-> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        Modes mode;
-                        String[] strs = StringArgumentType.getString(ctx, "modes").split(",");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.MODE_SERIES.ordinal());
-                        packet.writeShort(strs.length);
-                        for (String modeStr : strs) {
-                            try {
-                                mode = Modes.valueOf(modeStr.trim());
-                            } catch (Exception e) {
-                                String valid_modes = "";
-                                for (Modes m : Modes.values()) {
-                                    valid_modes += m.toString() + " ";
-                                }
-                                ctx.getSource().sendMessage(Text.literal("Invalid mode! Valid modes are: "+valid_modes));
-                                return 0;
-                            }
-                            packet.writeShort(mode.ordinal());
-                        }
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("exclusivemodeseries").then(argument("modes", StringArgumentType.greedyString()).executes(ctx-> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        Modes mode;
-                        String[] strs = StringArgumentType.getString(ctx, "modes").split(",");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.EXCLUSIVE_MODE_SERIES.ordinal());
-                        packet.writeShort(strs.length);
-                        for (String modeStr : strs) {
-                            try {
-                                mode = Modes.valueOf(modeStr.trim());
-                            } catch (Exception e) {
-                                String valid_modes = "";
-                                for (Modes m : Modes.values()) {
-                                    valid_modes += m.toString() + " ";
-                                }
-                                ctx.getSource().sendMessage(Text.literal("Invalid mode! Valid modes are: "+valid_modes));
-                                return 0;
-                            }
-                            packet.writeShort(mode.ordinal());
-                        }
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setblocksetting").then(argument("setting", StringArgumentType.string()).then(argument("value", FloatArgumentType.floatArg()).then(argument("blocks", StringArgumentType.greedyString()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PerBlockSettingType setting;
-                        try {
-                            setting = PerBlockSettingType.valueOf(StringArgumentType.getString(ctx, "setting"));
-                        } catch (Exception e) {
-                            String valid_settings = "";
-                            for (PerBlockSettingType s : PerBlockSettingType.values()) {
-                                valid_settings += s.toString() + " ";
-                            }
-                            ctx.getSource().sendMessage(Text.literal("Invalid setting! Valid settings are: "+valid_settings));
-                            return 0;
-                        }
-                        float value = FloatArgumentType.getFloat(ctx, "value");
-                        String blocks = StringArgumentType.getString(ctx, "blocks");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_PER_BLOCK.ordinal());
-                        packet.writeShort(setting.ordinal());
-                        packet.writeFloat(value);
-                        packet.writeString(blocks);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))))
-            );
-
-            dispatcher.register(
-                    literal("collisionmode").then(argument("ID", IntegerArgumentType.integer(0,CollisionMode.values().length - 1)).executes(ctx -> {
-                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                if (player == null) return 0;
-                                PacketByteBuf packet = PacketByteBufs.create();
-                                packet.writeShort(ClientboundSettingsPacket.SET_COLLISION_MODE.ordinal());
-                                packet.writeShort(IntegerArgumentType.getInteger(ctx, "ID"));
-                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                return 1;
-                            })
-                    )
-            );
-
-            dispatcher.register(
-                    literal("stepwhilefalling").then(argument("enabled", BoolArgumentType.bool()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_STEP_WHILE_FALLING.ordinal());
-                        packet.writeBoolean(BoolArgumentType.getBool(ctx, "enabled"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setinterpolationten").then(argument("enabled", BoolArgumentType.bool()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_INTERPOLATION_COMPAT.ordinal());
-                        packet.writeBoolean(BoolArgumentType.getBool(ctx, "enabled"));
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setcollisionresolution").then(argument("resolution", IntegerArgumentType.integer(1, 50)).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        int time = IntegerArgumentType.getInteger(ctx,"resolution");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_COLLISION_RESOLUTION.ordinal());
-                        packet.writeByte(time);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("clearcollisionfilter").executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.CLEAR_COLLISION_ENTITYTYPE_FILTER.ordinal());
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    })
-            );
-
-            dispatcher.register(
-                    literal("addcollisionfilter").then(argument("entitytypes", StringArgumentType.greedyString()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        String entities = StringArgumentType.getString(ctx, "entitytypes").trim();
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.ADD_COLLISION_ENTITYTYPE_FILTER.ordinal());
-                        packet.writeString(entities);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    })
-            ));
-
-            dispatcher.register(
-                    literal("switchcontext").then(argument("context", StringArgumentType.greedyString()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-
-                        String context = StringArgumentType.getString(ctx, "context").trim();
-
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundContextPacket.SWITCH_CONTEXT.ordinal());
-                        packet.writeString(context);
-                        OpenBoatUtils.CONTEXT_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("dropcontext").then(argument("context", StringArgumentType.greedyString()).executes(ctx -> {
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-
-                        String context = StringArgumentType.getString(ctx, "context").trim();
-
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundContextPacket.DROP_CONTEXT.ordinal());
-                        packet.writeString(context);
-                        OpenBoatUtils.CONTEXT_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setwalltapmultiplier").then(argument("multiplier", FloatArgumentType.floatArg()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        float aFloat = FloatArgumentType.getFloat(ctx,"multiplier");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_WALLTAP_MULTIPLIER.ordinal());
-                        packet.writeFloat(aFloat);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setjumps").then(argument("jumps", IntegerArgumentType.integer()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        int aInt = IntegerArgumentType.getInteger(ctx,"jumps");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_JUMPS.ordinal());
-                        packet.writeInt(aInt);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setscale").then(argument("scale", FloatArgumentType.floatArg()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        float aFloat = FloatArgumentType.getFloat(ctx,"scale");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_SCALE.ordinal());
-                        packet.writeFloat(aFloat);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setstepupslipperiness").then(argument("slipperiness", FloatArgumentType.floatArg()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        float aFloat = FloatArgumentType.getFloat(ctx,"slipperiness");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_STEP_UP_SLIPPERINESS.ordinal());
-                        packet.writeFloat(aFloat);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setresetonworldload").then(argument("enabled", BoolArgumentType.bool()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        boolean enabled = BoolArgumentType.getBool(ctx,"enabled");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_RESET_ON_WORLD_LOAD.ordinal());
-                        packet.writeBoolean(enabled);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("fixdoublewaterelevation").then(argument("enabled", BoolArgumentType.bool()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        boolean enabled = BoolArgumentType.getBool(ctx,"enabled");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_FIX_DOUBLE_WATER_ELEVATION.ordinal());
-                        packet.writeBoolean(enabled);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setlateralslipperiness").then(argument("slipperiness", FloatArgumentType.floatArg()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        float aFloat = FloatArgumentType.getFloat(ctx,"slipperiness");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_LATERAL_SLIPPERINESS.ordinal());
-                        packet.writeFloat(aFloat);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setbrakeslipperiness").then(argument("brakeslipperiness", FloatArgumentType.floatArg()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        float aFloat = FloatArgumentType.getFloat(ctx,"brakeslipperiness");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_BRAKE_SLIPPERINESS.ordinal());
-                        packet.writeFloat(aFloat);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("applyimpulse").then(argument("x", DoubleArgumentType.doubleArg())
-                            .then(argument("y", DoubleArgumentType.doubleArg())
-                                    .then(argument("z", DoubleArgumentType.doubleArg())
-                                            .executes(ctx -> {
-                                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                                if (player == null) return 0;
-
-                                                double x = DoubleArgumentType.getDouble(ctx, "x");
-                                                double y = DoubleArgumentType.getDouble(ctx, "y");
-                                                double z = DoubleArgumentType.getDouble(ctx, "z");
-
-                                                PacketByteBuf packet = PacketByteBufs.create();
-                                                packet.writeShort(ClientboundSettingsPacket.APPLY_IMPULSE.ordinal());
-                                                packet.writeDouble(x);
-                                                packet.writeDouble(y);
-                                                packet.writeDouble(z);
-
-                                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                                return 1;
-                                            })
-                                    )
-                            ))
-            );
-
-            dispatcher.register(
-                    literal("applyimpulserelative").then(argument("x", DoubleArgumentType.doubleArg())
-                            .then(argument("y", DoubleArgumentType.doubleArg())
-                                    .then(argument("z", DoubleArgumentType.doubleArg())
-                                            .executes(ctx -> {
-                                                ServerPlayerEntity player = ctx.getSource().getPlayer();
-                                                if (player == null) return 0;
-
-                                                double x = DoubleArgumentType.getDouble(ctx, "x");
-                                                double y = DoubleArgumentType.getDouble(ctx, "y");
-                                                double z = DoubleArgumentType.getDouble(ctx, "z");
-
-                                                PacketByteBuf packet = PacketByteBufs.create();
-                                                packet.writeShort(ClientboundSettingsPacket.APPLY_IMPULSE_RELATIVE.ordinal());
-                                                packet.writeDouble(x);
-                                                packet.writeDouble(y);
-                                                packet.writeDouble(z);
-
-                                                OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                                                return 1;
-                                            })
-                                    )
-                            ))
-            );
-
-            dispatcher.register(
-                    literal("setmultistepping").then(argument("enabled", BoolArgumentType.bool()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        boolean enabled = BoolArgumentType.getBool(ctx,"enabled");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_MULTI_STEPPING.ordinal());
-                        packet.writeBoolean(enabled);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setmaxspeed").then(argument("maxspeed", FloatArgumentType.floatArg()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        float aFloat = FloatArgumentType.getFloat(ctx,"maxspeed");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_MAX_SPEED.ordinal());
-                        packet.writeFloat(aFloat);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("setmaxspeedresistance").then(argument("resistance", FloatArgumentType.floatArg()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        float aFloat = FloatArgumentType.getFloat(ctx,"resistance");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_MAX_SPEED_RESISTANCE.ordinal());
-                        packet.writeFloat(aFloat);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
-
-            dispatcher.register(
-                    literal("sethoneycompat").then(argument("enabled", BoolArgumentType.bool()).executes(ctx->{
-                        ServerPlayerEntity player = ctx.getSource().getPlayer();
-                        if (player == null) return 0;
-                        boolean enabled = BoolArgumentType.getBool(ctx,"enabled");
-                        PacketByteBuf packet = PacketByteBufs.create();
-                        packet.writeShort(ClientboundSettingsPacket.SET_HONEY_COMPATIBILITY.ordinal());
-                        packet.writeBoolean(enabled);
-                        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, packet);
-                        return 1;
-                    }))
-            );
+            registerBoolean(dispatcher, "underwatercontrol", "enabled", ClientboundSettingsPacket.SET_UNDERWATER_CONTROL);
+            registerBoolean(dispatcher, "surfacewatercontrol", "enabled", ClientboundSettingsPacket.SET_SURFACE_WATER_CONTROL);
+            registerMode(dispatcher, "exclusiveboatmode", ClientboundSettingsPacket.SET_EXCLUSIVE_MODE);
+            registerInteger(dispatcher, "coyotetime", "ticks", ClientboundSettingsPacket.SET_COYOTE_TIME);
+            registerBoolean(dispatcher, "waterjumping", "enabled", ClientboundSettingsPacket.SET_WATER_JUMPING);
+            registerFloat(dispatcher, "swimforce", "force", ClientboundSettingsPacket.SET_SWIM_FORCE);
+            registerString(dispatcher, "removeblockslipperiness", "blocks", ClientboundSettingsPacket.REMOVE_BLOCKS_SLIPPERINESS);
+            registerNoArgument(dispatcher, "clearslipperiness", ClientboundSettingsPacket.CLEAR_SLIPPERINESS);
+            registerModeSeries(dispatcher, "modeseries", ClientboundSettingsPacket.MODE_SERIES);
+            registerModeSeries(dispatcher, "exclusivemodeseries", ClientboundSettingsPacket.EXCLUSIVE_MODE_SERIES);
+            registerBlockSetting(dispatcher);
+            registerInteger(dispatcher, "collisionmode", "ID", IntegerArgumentType.integer(0, CollisionMode.values().length - 1), ClientboundSettingsPacket.SET_COLLISION_MODE);
+            registerBoolean(dispatcher, "stepwhilefalling", "enabled", ClientboundSettingsPacket.SET_STEP_WHILE_FALLING);
+            registerBoolean(dispatcher, "setinterpolationten", "enabled", ClientboundSettingsPacket.SET_INTERPOLATION_COMPAT);
+            registerInteger(dispatcher, "setcollisionresolution", "resolution", IntegerArgumentType.integer(1, 50), ClientboundSettingsPacket.SET_COLLISION_RESOLUTION);
+            registerNoArgument(dispatcher, "clearcollisionfilter", ClientboundSettingsPacket.CLEAR_COLLISION_ENTITYTYPE_FILTER);
+            registerString(dispatcher, "addcollisionfilter", "entitytypes", ClientboundSettingsPacket.ADD_COLLISION_ENTITYTYPE_FILTER);
+            registerContextCommand(dispatcher, "switchcontext", ClientboundContextPacket.SWITCH_CONTEXT);
+            registerContextCommand(dispatcher, "dropcontext", ClientboundContextPacket.DROP_CONTEXT);
+            registerFloat(dispatcher, "setwalltapmultiplier", "multiplier", ClientboundSettingsPacket.SET_WALLTAP_MULTIPLIER);
+            registerInteger(dispatcher, "setjumps", "jumps", ClientboundSettingsPacket.SET_JUMPS);
+            registerFloat(dispatcher, "setscale", "scale", ClientboundSettingsPacket.SET_SCALE);
+            registerFloat(dispatcher, "setstepupslipperiness", "slipperiness", ClientboundSettingsPacket.SET_STEP_UP_SLIPPERINESS);
+            registerBoolean(dispatcher, "setresetonworldload", "enabled", ClientboundSettingsPacket.SET_RESET_ON_WORLD_LOAD);
+            registerBoolean(dispatcher, "fixdoublewaterelevation", "enabled", ClientboundSettingsPacket.SET_FIX_DOUBLE_WATER_ELEVATION);
+            registerFloat(dispatcher, "setlateralslipperiness", "slipperiness", ClientboundSettingsPacket.SET_LATERAL_SLIPPERINESS);
+            registerFloat(dispatcher, "setbrakeslipperiness", "brakeslipperiness", ClientboundSettingsPacket.SET_BRAKE_SLIPPERINESS);
+            registerImpulse(dispatcher, "applyimpulse", ClientboundSettingsPacket.APPLY_IMPULSE);
+            registerImpulse(dispatcher, "applyimpulserelative", ClientboundSettingsPacket.APPLY_IMPULSE_RELATIVE);
+            registerBoolean(dispatcher, "setmultistepping", "enabled", ClientboundSettingsPacket.SET_MULTI_STEPPING);
+            registerFloat(dispatcher, "setmaxspeed", "maxspeed", ClientboundSettingsPacket.SET_MAX_SPEED);
+            registerFloat(dispatcher, "setmaxspeedresistance", "resistance", ClientboundSettingsPacket.SET_MAX_SPEED_RESISTANCE);
+            registerBoolean(dispatcher, "sethoneycompat", "enabled", ClientboundSettingsPacket.SET_HONEY_COMPATIBILITY);
         });
+    }
+
+    private static void registerBoatReset(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name
+    ) {
+        dispatcher.register(ClientCommands.literal(name).executes(SingleplayerCommands::executeBoatReset));
+    }
+
+    private static int executeBoatReset(CommandContext<FabricClientCommandSource> context) {
+        try {
+            OpenBoatUtils.instance.resetAll();
+            return feedback(context, "All boat settings reset to vanilla defaults.");
+        } catch (RuntimeException exception) {
+            OpenBoatUtils.LOG.error("Failed to reset OpenBoatUtils settings", exception);
+            context.getSource().sendError(Component.literal("Could not reset boat settings."));
+            return 0;
+        }
+    }
+
+    private static void registerBoatFeedpack(CommandDispatcher<FabricClientCommandSource> dispatcher) {
+        dispatcher.register(ClientCommands.literal("boatfeedpack")
+                .executes(context -> {
+                    boolean enabled = !OpenBoatUtils.instance.getBoatFeedpack();
+                    OpenBoatUtils.instance.setBoatFeedpack(enabled);
+                    return reportBoatFeedpack(context, enabled);
+                })
+                .then(ClientCommands.argument("enabled", BoolArgumentType.bool())
+                        .executes(context -> {
+                            boolean enabled = BoolArgumentType.getBool(context, "enabled");
+                            OpenBoatUtils.instance.setBoatFeedpack(enabled);
+                            return reportBoatFeedpack(context, enabled);
+                        })));
+    }
+
+    private static int reportBoatFeedpack(CommandContext<FabricClientCommandSource> context, boolean enabled) {
+        context.getSource().sendFeedback(Component.literal(
+                "OpenBoatUtils command feedback is now " + (enabled ? "ON" : "OFF") + "."));
+        return 1;
+    }
+
+    private static void registerNoArgument(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            ClientboundSettingsPacket packet
+    ) {
+        dispatcher.register(ClientCommands.literal(name).executes(context ->
+                executeSettings(context, packet, unused -> {})
+        ));
+    }
+
+    private static void registerFloat(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            String argumentName,
+            ClientboundSettingsPacket packet
+    ) {
+        registerArgument(dispatcher, name, argumentName, FloatArgumentType.floatArg(), packet,
+                (buf, value) -> buf.writeFloat(value),
+                context -> FloatArgumentType.getFloat(context, argumentName));
+    }
+
+    private static void registerBoolean(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            String argumentName,
+            ClientboundSettingsPacket packet
+    ) {
+        registerArgument(dispatcher, name, argumentName, BoolArgumentType.bool(), packet,
+                (buf, value) -> buf.writeBoolean(value),
+                context -> BoolArgumentType.getBool(context, argumentName));
+    }
+
+    private static void registerInteger(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            String argumentName,
+            ClientboundSettingsPacket packet
+    ) {
+        registerInteger(dispatcher, name, argumentName, IntegerArgumentType.integer(), packet);
+    }
+
+    private static void registerInteger(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            String argumentName,
+            ArgumentType<Integer> argumentType,
+            ClientboundSettingsPacket packet
+    ) {
+        registerArgument(dispatcher, name, argumentName, argumentType, packet,
+                (buf, value) -> {
+                    if (packet == ClientboundSettingsPacket.SET_COLLISION_MODE) {
+                        buf.writeShort(value);
+                    } else if (packet == ClientboundSettingsPacket.SET_COLLISION_RESOLUTION) {
+                        buf.writeByte(value);
+                    } else {
+                        buf.writeInt(value);
+                    }
+                },
+                context -> IntegerArgumentType.getInteger(context, argumentName));
+    }
+
+    private static void registerDouble(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            String argumentName,
+            ClientboundSettingsPacket packet
+    ) {
+        registerArgument(dispatcher, name, argumentName, DoubleArgumentType.doubleArg(), packet,
+                (buf, value) -> buf.writeDouble(value),
+                context -> DoubleArgumentType.getDouble(context, argumentName));
+    }
+
+    private static <T> void registerArgument(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            String argumentName,
+            ArgumentType<T> argumentType,
+            ClientboundSettingsPacket packet,
+            BiConsumer<FriendlyByteBuf, T> encoder,
+            Function<CommandContext<FabricClientCommandSource>, T> getter
+    ) {
+        dispatcher.register(ClientCommands.literal(name)
+                .then(ClientCommands.argument(argumentName, argumentType)
+                        .executes(context -> executeSettings(context, packet, buf ->
+                                encoder.accept(buf, getter.apply(context))))));
+    }
+
+    private static void registerString(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            String argumentName,
+            ClientboundSettingsPacket packet
+    ) {
+        registerArgument(dispatcher, name, argumentName, StringArgumentType.greedyString(), packet,
+                (buf, value) -> buf.writeUtf(value.trim()),
+                context -> StringArgumentType.getString(context, argumentName));
+    }
+
+    private static void registerFloatAndString(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            String floatArgument,
+            String stringArgument,
+            ClientboundSettingsPacket packet
+    ) {
+        dispatcher.register(ClientCommands.literal(name)
+                .then(ClientCommands.argument(floatArgument, FloatArgumentType.floatArg())
+                        .then(ClientCommands.argument(stringArgument, StringArgumentType.greedyString())
+                                .executes(context -> executeSettings(context, packet, buf -> {
+                                    buf.writeFloat(FloatArgumentType.getFloat(context, floatArgument));
+                                    buf.writeUtf(StringArgumentType.getString(context, stringArgument).trim());
+                                })))));
+    }
+
+    private static void registerMode(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            ClientboundSettingsPacket packet
+    ) {
+        dispatcher.register(ClientCommands.literal(name)
+                .then(ClientCommands.argument("mode", StringArgumentType.string())
+                        .executes(context -> {
+                            Modes mode = parseMode(context, StringArgumentType.getString(context, "mode"));
+                            if (mode == null) return 0;
+                            return executeSettings(context, packet, buf -> buf.writeShort(mode.ordinal()));
+                        })));
+    }
+
+    private static void registerModeSeries(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            ClientboundSettingsPacket packet
+    ) {
+        dispatcher.register(ClientCommands.literal(name)
+                .then(ClientCommands.argument("modes", StringArgumentType.greedyString())
+                        .executes(context -> {
+                            String[] names = StringArgumentType.getString(context, "modes").split(",");
+                            Modes[] modes = new Modes[names.length];
+                            for (int i = 0; i < names.length; i++) {
+                                modes[i] = parseMode(context, names[i].trim());
+                                if (modes[i] == null) return 0;
+                            }
+                            return executeSettings(context, packet, buf -> {
+                                buf.writeShort(modes.length);
+                                for (Modes mode : modes) buf.writeShort(mode.ordinal());
+                            });
+                        })));
+    }
+
+    private static Modes parseMode(CommandContext<FabricClientCommandSource> context, String name) {
+        try {
+            return Modes.valueOf(name);
+        } catch (IllegalArgumentException exception) {
+            context.getSource().sendError(Component.literal("Invalid mode. Valid modes: "
+                    + String.join(", ", Arrays.stream(Modes.values()).map(Enum::name).toList())));
+            return null;
+        }
+    }
+
+    private static void registerBlockSetting(CommandDispatcher<FabricClientCommandSource> dispatcher) {
+        dispatcher.register(ClientCommands.literal("setblocksetting")
+                .then(ClientCommands.argument("setting", StringArgumentType.string())
+                        .then(ClientCommands.argument("value", FloatArgumentType.floatArg())
+                                .then(ClientCommands.argument("blocks", StringArgumentType.greedyString())
+                                        .executes(context -> {
+                                            PerBlockSettingType setting;
+                                            try {
+                                                setting = PerBlockSettingType.valueOf(
+                                                        StringArgumentType.getString(context, "setting"));
+                                            } catch (IllegalArgumentException exception) {
+                                                context.getSource().sendError(Component.literal(
+                                                        "Invalid setting. Valid settings: "
+                                                                + String.join(", ", Arrays.stream(PerBlockSettingType.values())
+                                                                .map(Enum::name).toList())));
+                                                return 0;
+                                            }
+                                            float value = FloatArgumentType.getFloat(context, "value");
+                                            String blocks = StringArgumentType.getString(context, "blocks");
+                                            return executeSettings(context, ClientboundSettingsPacket.SET_PER_BLOCK, buf -> {
+                                                buf.writeShort(setting.ordinal());
+                                                buf.writeFloat(value);
+                                                buf.writeUtf(blocks);
+                                            });
+                                        })))));
+    }
+
+    private static void registerContextCommand(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            ClientboundContextPacket packet
+    ) {
+        dispatcher.register(ClientCommands.literal(name)
+                .then(ClientCommands.argument("context", StringArgumentType.greedyString())
+                        .executes(context -> {
+                            String value = StringArgumentType.getString(context, "context").trim();
+                            Identifier identifier;
+                            try {
+                                identifier = Identifier.parse(value);
+                            } catch (IllegalArgumentException exception) {
+                                context.getSource().sendError(Component.literal("Invalid context identifier: " + value));
+                                return 0;
+                            }
+                            if (identifier.getNamespace().equals(OpenBoatUtils.NAMESPACE)
+                                    && !identifier.equals(OpenBoatUtils.DEFAULT_CONTEXT)) {
+                                context.getSource().sendError(Component.literal(
+                                        "The openboatutils namespace is reserved for the default context."));
+                                return 0;
+                            }
+
+                            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+                            buf.writeShort(packet.ordinal());
+                            buf.writeUtf(identifier.toString());
+                            try {
+                                ClientboundContextPacket.handleCommandPacket(buf);
+                                return feedback(context, name + " applied to " + identifier + ".");
+                            } catch (RuntimeException exception) {
+                                OpenBoatUtils.LOG.error("Failed to execute client command /{} {}", name, value, exception);
+                                context.getSource().sendError(Component.literal("Failed to " + name + ": "
+                                        + exception.getMessage()));
+                                return 0;
+                            } finally {
+                                buf.release();
+                            }
+                        })));
+    }
+
+    private static void registerImpulse(
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            String name,
+            ClientboundSettingsPacket packet
+    ) {
+        dispatcher.register(ClientCommands.literal(name)
+                .then(ClientCommands.argument("x", DoubleArgumentType.doubleArg())
+                        .then(ClientCommands.argument("y", DoubleArgumentType.doubleArg())
+                                .then(ClientCommands.argument("z", DoubleArgumentType.doubleArg())
+                                        .executes(context -> {
+                                            if (context.getSource().getPlayer() == null
+                                                    || !(context.getSource().getPlayer().getVehicle() instanceof AbstractBoat)) {
+                                                context.getSource().sendError(Component.literal(
+                                                        "You must be riding a boat to apply an impulse."));
+                                                return 0;
+                                            }
+                                            double x = DoubleArgumentType.getDouble(context, "x");
+                                            double y = DoubleArgumentType.getDouble(context, "y");
+                                            double z = DoubleArgumentType.getDouble(context, "z");
+                                            return executeSettings(context, packet, buf -> {
+                                                buf.writeDouble(x);
+                                                buf.writeDouble(y);
+                                                buf.writeDouble(z);
+                                            });
+                                        })))));
+    }
+
+    private static int executeSettings(
+            CommandContext<FabricClientCommandSource> context,
+            ClientboundSettingsPacket packet,
+            java.util.function.Consumer<FriendlyByteBuf> encoder
+    ) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeShort(packet.ordinal());
+        try {
+            encoder.accept(buf);
+            ClientboundSettingsPacket.handleCommandPacket(buf);
+            return feedback(context, "/" + context.getInput().split(" ")[0] + " applied.");
+        } catch (RuntimeException exception) {
+            OpenBoatUtils.LOG.error("Failed to execute client command {}", context.getInput(), exception);
+            context.getSource().sendError(Component.literal("Command failed: " + exception.getMessage()));
+            return 0;
+        } finally {
+            buf.release();
+        }
+    }
+
+    private static int feedback(CommandContext<FabricClientCommandSource> context, String message) {
+        if (OpenBoatUtils.instance.getBoatFeedpack()) {
+            context.getSource().sendFeedback(Component.literal("OpenBoatUtils: " + message));
+        }
+        return 1;
     }
 }

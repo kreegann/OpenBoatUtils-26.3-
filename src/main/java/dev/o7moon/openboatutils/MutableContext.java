@@ -1,9 +1,9 @@
 package dev.o7moon.openboatutils;
 
-import net.minecraft.block.Blocks;
-import net.minecraft.entity.EntityType;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -16,7 +16,7 @@ public abstract class MutableContext implements ISettingContext {
     private float defaultSlipperiness;
     private float jumpForce;
     private float stepSize;
-    private double gravityForce;
+    private double gravityForce = -0.04;
     private float yawAccel;
     private float forwardAccel;
     private float backwardAccel;
@@ -149,7 +149,7 @@ public abstract class MutableContext implements ISettingContext {
     }
 
     public MutableContext breakSlimePlease() {
-        this.blockSlipperiness.remove(Registries.BLOCK.getId(Blocks.SLIME_BLOCK));
+        this.blockSlipperiness.remove(BuiltInRegistries.BLOCK.getKey(Blocks.SLIME_BLOCK));
         return this;
     }
     public MutableContext unsetBlockSlipperiness(Identifier id) {
@@ -202,8 +202,8 @@ public abstract class MutableContext implements ISettingContext {
         this.settingsInUse = new HashSet<>(Arrays.stream(PerBlockSettingType.values()).filter(other::hasAnyBlocksWithSetting).toList());
 
         this.blockSlipperiness.clear();
-        Registries.BLOCK.stream()
-                .map(Registries.BLOCK::getId).forEach(identifier -> {
+        BuiltInRegistries.BLOCK.stream()
+                .map(BuiltInRegistries.BLOCK::getKey).forEach(identifier -> {
             Float slipperiness = other.getBlockSlipperiness(identifier);
 
             if (slipperiness == null) return;
@@ -225,7 +225,7 @@ public abstract class MutableContext implements ISettingContext {
         });
 
         this.collisionFilteredEntities.clear();
-        this.collisionFilteredEntities.addAll(Registries.ENTITY_TYPE.stream().filter(other::isEntityTypeFiltered).toList());
+        this.collisionFilteredEntities.addAll(BuiltInRegistries.ENTITY_TYPE.stream().filter(other::isEntityTypeFiltered).toList());
 
         return this;
     }

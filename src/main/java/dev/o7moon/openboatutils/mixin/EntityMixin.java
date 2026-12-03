@@ -1,25 +1,28 @@
 package dev.o7moon.openboatutils.mixin;
 
 import com.llamalad7.mixinextras.sugar.Local;
-import dev.o7moon.openboatutils.*;
-import net.minecraft.block.BlockState;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityDimensions;
-import net.minecraft.entity.EntityPose;
-import net.minecraft.entity.vehicle.BoatEntity;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.World;
+import dev.o7moon.openboatutils.ISettingContext;
+import dev.o7moon.openboatutils.GetNearbySetting;
+import dev.o7moon.openboatutils.GetStepHeight;
+import dev.o7moon.openboatutils.OpenBoatUtils;
+import dev.o7moon.openboatutils.PerBlockSettingType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -30,124 +33,217 @@ import java.util.UUID;
 @Mixin(Entity.class)
 public abstract class EntityMixin {
 
-    @Shadow private World world;
-
     @Shadow
-    public abstract UUID getUuid();
+    public abstract UUID getUUID();
 
-    @Shadow
-    private static Vec3d adjustMovementForCollisions(Vec3d movement, Box entityBoundingBox, List<VoxelShape> collisions) {
-        throw new UnsupportedOperationException("Implemented via mixin");
+    @Inject(method = "maxUpStep", at = @At("HEAD"), cancellable = true)
+    private void useBoatStepHeight(CallbackInfoReturnable<Float> cir) {
+        if ((Object) this instanceof GetStepHeight stepHeight) {
+            cir.setReturnValue(stepHeight.openboatutils$getStepHeight());
+        }
     }
 
-    @Shadow
-    private static float[] collectStepHeights(Box collisionBox, List<VoxelShape> collisions, float f, float stepHeight) {
-        throw new UnsupportedOperationException("Implemented via mixin");
+    @Redirect(
+            method = "collide",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;onGround()Z")
+    )
+    private boolean allowBoatSteppingWhileFalling(Entity entity) {
+        ISettingContext context = OpenBoatUtils.instance.getActiveContext();
+        return entity.onGround()
+                || entity instanceof AbstractBoat && context != null && context.hasStepWhileFalling();
     }
 
-    @Shadow
-    private static List<VoxelShape> findCollisionsForMovement(@Nullable Entity entity, World world, List<VoxelShape> regularCollisions, Box movingEntityBoundingBox) {
-        throw new UnsupportedOperationException("Implemented via mixin");
+    @Inject(
+            method = "collide",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/world/entity/Entity;collectCandidateStepUpHeights(Lnet/minecraft/world/phys/AABB;Ljava/util/List;FF)[F",
+                    shift = At.Shift.AFTER
+            ),
+            cancellable = true
+    )
+    private void allowMultipleBoatSteps(
+            Vec3 movement,
+            CallbackInfoReturnable<Vec3> cir,
+            @Local(ordinal = 0) AABB originalBox,
+            @Local(ordinal = 1) AABB stepBox,
+            @Local(ordinal = 1) List<net.minecraft.world.phys.shapes.VoxelShape> colliders,
+            @Local(ordinal = 1) Vec3 fallback
+    ) {
+        if (!((Object) this instanceof AbstractBoat boat)) return;
+
+        ISettingContext context = OpenBoatUtils.instance.getActiveContext();
+        if (context == null || !context.hasMultiStepping()) return;
+
+        Vec3 result = openboatutils$attemptStep(boat, movement, stepBox, colliders, fallback, 0, 100);
+        double stepOffset = originalBox.minY - stepBox.minY;
+        double resultY = Math.abs(result.y - fallback.y) > 1.0E-7
+                ? result.y - stepOffset
+                : fallback.y;
+        cir.setReturnValue(new Vec3(result.x, resultY, result.z));
     }
 
-    @Inject(method = "getStepHeight", at = @At("HEAD"), cancellable = true)
-    public void getStepHeight(CallbackInfoReturnable<Float> cir) {
-        if (this instanceof GetStepHeight step) {
-            cir.setReturnValue(step.openboatutils$getStepHeight());
-            cir.cancel();
+    @Invoker("collectCandidateStepUpHeights")
+    private static float[] openboatutils$collectCandidateStepUpHeights(
+            AABB box,
+            List<net.minecraft.world.phys.shapes.VoxelShape> colliders,
+            float maxStepHeight,
+            float fallbackY
+    ) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Invoker("collideWithShapes")
+    private static Vec3 openboatutils$collideWithShapes(
+            Vec3 movement,
+            AABB box,
+            List<net.minecraft.world.phys.shapes.VoxelShape> colliders
+    ) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Unique
+    private static Vec3 openboatutils$attemptStep(
+            AbstractBoat boat,
+            Vec3 movement,
+            AABB box,
+            List<net.minecraft.world.phys.shapes.VoxelShape> colliders,
+            Vec3 fallback,
+            int depth,
+            int maxDepth
+    ) {
+        if (depth >= maxDepth) return fallback;
+
+        float[] stepHeights = openboatutils$collectCandidateStepUpHeights(
+                box, colliders, boat.maxUpStep(), (float) fallback.y);
+        Vec3 best = fallback;
+
+        for (float height : stepHeights) {
+            Vec3 candidate = openboatutils$collideWithShapes(
+                    new Vec3(movement.x, height, movement.z), box, colliders);
+            if (candidate.horizontalDistanceSqr() > best.horizontalDistanceSqr()) {
+                best = candidate;
+            }
+        }
+
+        if (best == fallback) return fallback;
+
+        Vec3 remaining = new Vec3(movement.x - best.x, movement.y, movement.z - best.z);
+        if (remaining.horizontalDistanceSqr() <= 1.0E-7) return best;
+
+        AABB movedBox = box.move(best);
+        AABB stretchedBox = movedBox.expandTowards(remaining);
+        List<net.minecraft.world.phys.shapes.VoxelShape> newColliders =
+                Entity.collectAllColliders(boat, boat.level(), stretchedBox);
+        Vec3 nextFallback = openboatutils$collideWithShapes(remaining, movedBox, newColliders);
+        boolean blockedX = remaining.x != nextFallback.x;
+        boolean blockedZ = remaining.z != nextFallback.z;
+
+        if (blockedX || blockedZ) {
+            return best.add(openboatutils$attemptStep(
+                    boat, remaining, movedBox, newColliders, nextFallback, depth + 1, maxDepth));
+        }
+
+        return best.add(nextFallback);
+    }
+
+    @Inject(
+            method = "collide",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;subtract(DDD)Lnet/minecraft/world/phys/Vec3;", shift = At.Shift.BEFORE)
+    )
+    private void applyStepUpSlipperiness(CallbackInfoReturnable<Vec3> cir) {
+        if (!((Object) this instanceof AbstractBoat boat)) return;
+
+        ISettingContext context = OpenBoatUtils.instance.getActiveContext();
+        if (context == null) return;
+
+        float slipperiness = ((GetNearbySetting) boat).openboatutils$getAverageNearbySetting(
+                context, boat, PerBlockSettingType.STEP_UP_SLIPPERINESS);
+        if (slipperiness != 1) {
+            boat.setDeltaMovement(boat.getDeltaMovement().scale(slipperiness));
         }
     }
 
     @Redirect(
             method = "move",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/entity/Entity;setVelocity(DDD)V"
-            )
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V")
     )
-    private void hookWalltap(Entity instance, double x, double y, double z) {
-        if ((Object) this instanceof BoatEntity) {
+    private void hookWalltap(Entity entity, Vec3 movement) {
+        double x = movement.x;
+        double y = movement.y;
+        double z = movement.z;
+
+        if ((Object) this instanceof AbstractBoat) {
             ISettingContext context = OpenBoatUtils.instance.getActiveContext();
 
-            if (context != null && (context.getWalltapMultiplier() > 0 ||
-                    context.hasAnyBlocksWithSetting(PerBlockSettingType.WALLTAP_MULTIPLIER))) {
-
-                Vec3d before = instance.getVelocity();
+            if (context != null && (context.getWalltapMultiplier() > 0
+                    || context.hasAnyBlocksWithSetting(PerBlockSettingType.WALLTAP_MULTIPLIER))) {
+                Vec3 before = entity.getDeltaMovement();
                 float multiplier = context.getWalltapMultiplier();
-
                 List<BlockPos> blockPositions = new ArrayList<>();
 
                 if (context.hasAnyBlocksWithSetting(PerBlockSettingType.WALLTAP_MULTIPLIER)) {
-                    Box box = instance.getBoundingBox();
-                    Vec3d min = box.getMinPos();
-                    Vec3d max = box.getMaxPos();
+                    AABB box = entity.getBoundingBox();
+                    int minX = (int) Math.floor(box.minX + 1e-5);
+                    int minY = (int) Math.floor(box.minY + 1e-5);
+                    int minZ = (int) Math.floor(box.minZ + 1e-5);
+                    int maxX = (int) Math.ceil(box.maxX - 1e-5);
+                    int maxY = (int) Math.ceil(box.maxY - 1e-5);
+                    int maxZ = (int) Math.ceil(box.maxZ - 1e-5);
 
-                    int minX = (int) Math.floor(min.x + 1e-5);
-                    int minY = (int) Math.floor(min.y + 1e-5);
-                    int minZ = (int) Math.floor(min.z + 1e-5);
-                    int maxX = (int) Math.ceil(max.x - 1e-5);
-                    int maxY = (int) Math.ceil(max.y - 1e-5);
-                    int maxZ = (int) Math.ceil(max.z - 1e-5);
-
-                    if (max.x % 1 == 0) {
-                        for (int y1 = minY; y1 <= maxY; y1++) {
-                            for (int z1 = minZ; z1 < maxZ; z1++) {
-                                blockPositions.add(new BlockPos(maxX, y1, z1));
+                    if (box.maxX % 1 == 0) {
+                        for (int by = minY; by <= maxY; by++) {
+                            for (int bz = minZ; bz < maxZ; bz++) {
+                                blockPositions.add(new BlockPos(maxX, by, bz));
                             }
                         }
                     }
 
-                    if (min.x % 1 == 0) {
-                        for (int y1 = minY; y1 <= maxY; y1++) {
-                            for (int z1 = minZ; z1 < maxZ; z1++) {
-                                blockPositions.add(new BlockPos(minX - 1, y1, z1));
+                    if (box.minX % 1 == 0) {
+                        for (int by = minY; by <= maxY; by++) {
+                            for (int bz = minZ; bz < maxZ; bz++) {
+                                blockPositions.add(new BlockPos(minX - 1, by, bz));
                             }
                         }
                     }
 
-                    if (max.z % 1 == 0) {
-                        for (int y1 = minY; y1 <= maxY; y1++) {
-                            for (int x1 = minX; x1 < maxX; x1++) {
-                                blockPositions.add(new BlockPos(x1, y1, maxZ));
+                    if (box.maxZ % 1 == 0) {
+                        for (int by = minY; by <= maxY; by++) {
+                            for (int bx = minX; bx < maxX; bx++) {
+                                blockPositions.add(new BlockPos(bx, by, maxZ));
                             }
                         }
                     }
 
-                    if (min.z % 1 == 0) {
-                        for (int y1 = minY; y1 <= maxY; y1++) {
-                            for (int x1 = minX; x1 < maxX; x1++) {
-                                blockPositions.add(new BlockPos(x1, y1, minZ - 1));
+                    if (box.minZ % 1 == 0) {
+                        for (int by = minY; by <= maxY; by++) {
+                            for (int bx = minX; bx < maxX; bx++) {
+                                blockPositions.add(new BlockPos(bx, by, minZ - 1));
                             }
                         }
                     }
                 }
 
                 if (!blockPositions.isEmpty()) {
-                    //? >= 1.21.9 {
-                    /*World world = instance.getEntityWorld();
-                     *///? } else {
-                    World world = instance.getWorld();
-                    //? }
-
-                    int n = 0;
-                    float multipliers = 0;
+                    Level level = entity.level();
+                    int count = 0;
+                    float total = 0;
 
                     for (BlockPos pos : blockPositions) {
-                        BlockState state = world.getBlockState(pos);
-
-                        Float v = context.getBlockSetting(
-                                Registries.BLOCK.getId(state.getBlock()),
+                        BlockState state = level.getBlockState(pos);
+                        Float value = context.getBlockSetting(
+                                BuiltInRegistries.BLOCK.getKey(state.getBlock()),
                                 PerBlockSettingType.WALLTAP_MULTIPLIER
                         );
 
-                        if (v != null) {
-                            n++;
-                            multipliers += v;
+                        if (value != null) {
+                            count++;
+                            total += value;
                         }
                     }
 
-                    if (n > 0) {
-                        multiplier = multipliers / n;
+                    if (count > 0) {
+                        multiplier = total / count;
                     }
                 }
 
@@ -158,152 +254,20 @@ public abstract class EntityMixin {
             }
         }
 
-        instance.setVelocity(x, y, z);
-    }
-
-    @ModifyVariable(method = "adjustMovementForCollisions(Lnet/minecraft/util/math/Vec3d;)Lnet/minecraft/util/math/Vec3d;", at = @At("STORE"), ordinal = 3)
-    private boolean hookStepHeightOnGroundCheck(boolean original) {
-
-        if ((Object) this instanceof BoatEntity) {
-            @Nullable ISettingContext context = OpenBoatUtils.instance.getActiveContext();
-
-            if (context == null) return original;
-
-            if (context.hasStepWhileFalling()) {
-                return true;
-            }
-        }
-
-        return original;
+        entity.setDeltaMovement(x, y, z);
     }
 
     @Inject(method = "getDimensions", at = @At("RETURN"), cancellable = true)
-    public void getDimensions(EntityPose pose, CallbackInfoReturnable<EntityDimensions> cir) {
-        if ((Object) this instanceof BoatEntity) {
-            @Nullable ISettingContext boatContext = OpenBoatUtils.instance.getEntityContext(this.getUuid());
-
-            if (boatContext != null) {
-                cir.setReturnValue(cir.getReturnValue().scaled(Math.abs(boatContext.getScale())));
-            } else {
-                @Nullable ISettingContext context = OpenBoatUtils.instance.getActiveContext();
-
-                if (context != null) {
-                    cir.setReturnValue(cir.getReturnValue().scaled(Math.abs(context.getScale())));
-                }
-            }
-        }
-    }
-
-    @Inject(
-            method = "adjustMovementForCollisions(Lnet/minecraft/util/math/Vec3d;)Lnet/minecraft/util/math/Vec3d;",
-            at = @At(
-                    value = "INVOKE",
-                    //? >= 1.21.5 {
-                    /*target = "Lnet/minecraft/util/math/Vec3d;subtract(DDD)Lnet/minecraft/util/math/Vec3d;",
-                    *///? } else {
-                    target = "Lnet/minecraft/util/math/Vec3d;add(DDD)Lnet/minecraft/util/math/Vec3d;",
-                    //? }
-                    shift = At.Shift.BEFORE
-            )
-    )
-    private void hookStepUp(Vec3d movement, CallbackInfoReturnable<Vec3d> cir) {
-        if ((Object) this instanceof BoatEntity boat) {
-            @Nullable ISettingContext context = OpenBoatUtils.instance.getActiveContext();
+    private void scaleBoatDimensions(Pose pose, CallbackInfoReturnable<EntityDimensions> cir) {
+        if ((Object) this instanceof AbstractBoat) {
+            @Nullable ISettingContext boatContext = OpenBoatUtils.instance.getEntityContext(getUUID());
+            @Nullable ISettingContext context = boatContext != null
+                    ? boatContext
+                    : OpenBoatUtils.instance.getActiveContext();
 
             if (context != null) {
-                float slipperiness = ((GetNearbySetting) boat).openboatutils$getAverageNearbySetting(context, boat, PerBlockSettingType.STEP_UP_SLIPPERINESS);
-
-                if (slipperiness != 1) {
-                    boat.setVelocity(boat.getVelocity().multiply(slipperiness));
-                }
+                cir.setReturnValue(cir.getReturnValue().scale(Math.abs(context.getScale())));
             }
         }
-    }
-
-    // Previously based on https://github.com/Moulberry/MC276641Fix/blob/master/src/main/java/com/moulberry/mc276641fix/mixin/MixinEntity.java
-    // Modified to re-evaluate the candidates after each step so enable stepping past the step size if it is possible to step multiple times
-    @Inject(
-            method = "adjustMovementForCollisions(Lnet/minecraft/util/math/Vec3d;)Lnet/minecraft/util/math/Vec3d;",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/entity/Entity;collectStepHeights(Lnet/minecraft/util/math/Box;Ljava/util/List;FF)[F",
-                    shift = At.Shift.BY,
-                    by = 2
-            ),
-            cancellable = true
-    )
-    private void fixMultipleStep(
-            Vec3d velocity,
-            CallbackInfoReturnable<Vec3d> cir,
-            @Local(ordinal = 1) List<VoxelShape> colliders,
-            @Local(ordinal = 0) Box aABB,
-            @Local(ordinal = 1) Box aABB2,
-            @Local(ordinal = 1) Vec3d vec3d
-    ) {
-        @Nullable ISettingContext context = OpenBoatUtils.instance.getActiveContext();
-        Entity entity = (Entity) (Object) this;
-        if (context != null && entity instanceof BoatEntity boat && context.hasMultiStepping()) {
-            Vec3d result = openboatutils$attemptStep(boat, velocity, aABB2, colliders, vec3d, 0, 100);
-            double d = aABB.minY - aABB2.minY;
-
-            double correctedY = Math.abs(result.y - vec3d.y) > 1.0E-7
-                    ? result.y - d
-                    : vec3d.y;
-
-            cir.setReturnValue(new Vec3d(result.x, correctedY, result.z));
-        }
-    }
-
-    @Unique
-    private Vec3d openboatutils$attemptStep(BoatEntity boat, Vec3d velocity, Box box, List<VoxelShape> colliders, Vec3d fallback, int depth, int maxDepth) {
-        if (depth >= maxDepth) return fallback;
-
-        float f = (float) fallback.y;
-        float[] heights = collectStepHeights(box, colliders, boat.getStepHeight(), f);
-
-        Vec3d best = fallback;
-
-        for (float height : heights) {
-            Vec3d candidate = adjustMovementForCollisions(
-                    new Vec3d(velocity.x, height, velocity.z), box, colliders
-            );
-            if (candidate.horizontalLengthSquared() > best.horizontalLengthSquared()) {
-                best = candidate;
-            }
-        }
-
-        if (best == fallback) return fallback;
-
-        Vec3d remaining = new Vec3d(
-                velocity.x - best.x,
-                velocity.y,
-                velocity.z - best.z
-        );
-
-        if (remaining.horizontalLengthSquared() > 1.0E-7) {
-            Box movedBox = box.offset(best.x, best.y, best.z);
-            Box stretched = movedBox.stretch(remaining);
-
-            List<VoxelShape> newColliders = findCollisionsForMovement(
-                    boat,
-                    this.world,
-                    colliders,
-                    stretched
-            );
-
-            Vec3d nextFallback = adjustMovementForCollisions(remaining, movedBox, newColliders);
-
-            boolean blockedX = remaining.x != nextFallback.x;
-            boolean blockedZ = remaining.z != nextFallback.z;
-
-            if (blockedX || blockedZ) {
-                Vec3d next = openboatutils$attemptStep(boat, remaining, movedBox, newColliders, nextFallback, depth + 1, maxDepth);
-                best = best.add(next);
-            } else {
-                best = best.add(nextFallback);
-            }
-        }
-
-        return best;
     }
 }
