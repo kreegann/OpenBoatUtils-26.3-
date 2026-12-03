@@ -39,6 +39,7 @@ Example: `/falldamage false`
 
 ## `/waterelevation <enabled>`
 Enables or disables "water elevation." When enabled, your boat will rise in water streams until it reaches the top, similar to old BoatUtils behavior.
+When `waterLevel` is more than `0.55` blocks above the boat's Y position, the boat is raised to one block above the water level, matching the original OpenBoatUtils lift. Ordinary surface floating is unchanged.
 
 - `<enabled>` - boolean
 

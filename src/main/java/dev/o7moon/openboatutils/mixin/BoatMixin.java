@@ -38,6 +38,7 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
     @Shadow private float deltaRotation;
     @Shadow private boolean inputUp;
     @Shadow private boolean inputDown;
+    @Shadow private AbstractBoat.Status status;
 
     @Unique private int openboatutils$coyoteTimer;
     @Unique private int openboatutils$remaining_jumps;
@@ -240,22 +241,19 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
 
         mixedInstance.openboatutils$setStepHeight(context.getStepSize());
 
+        if (context.hasWaterElevation() && (is_tick || !context.getFixDoubleWaterElevation())
+                && this.waterLevel > instance.getY() + 0.55) {
+            instance.setPos(instance.getX(), this.waterLevel += 1.0, instance.getZ());
+            Vec3 velocity = instance.getDeltaMovement();
+            instance.setDeltaMovement(velocity.x, 0.0, velocity.z);
+            return AbstractBoat.Status.IN_WATER;
+        }
+
         if (loc == AbstractBoat.Status.UNDER_WATER || loc == AbstractBoat.Status.UNDER_FLOWING_WATER) {
-            if (context.hasWaterElevation() && (is_tick || !context.getFixDoubleWaterElevation())) {
-                instance.setPos(instance.getX(), this.waterLevel += 1.0, instance.getZ());
-                Vec3 velocity = instance.getDeltaMovement();
-                instance.setDeltaMovement(velocity.x, 0f, velocity.z);// parity with old boatutils, but maybe in the future
-                // there should be an implementation with different y velocities here.
-                return AbstractBoat.Status.IN_WATER;
-            }
             return loc;
         }
 
         if (this.checkInWater()) {
-            if (context.hasWaterElevation() && (is_tick || !context.getFixDoubleWaterElevation())) {
-                Vec3 velocity = instance.getDeltaMovement();
-                instance.setDeltaMovement(velocity.x, 0.0, velocity.z);
-            }
             loc = AbstractBoat.Status.IN_WATER;
         }
 
@@ -327,20 +325,12 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
     }
 
 
-    @Inject(method = "getDefaultGravity", at = @At("HEAD"), cancellable = true)
-    public void onGetGravity(CallbackInfoReturnable<Double> cir) {
-        @Nullable ISettingContext context = OpenBoatUtils.instance.getActiveContext();
-
-        if (context == null) return;
-
-        cir.setReturnValue(context.getGravityForce());
-        cir.cancel();
-    }
-
     @ModifyVariable(method = "floatBoat", at = @At("STORE"), ordinal = 0)
     private double applyConfiguredGravity(double vanillaGravity) {
         @Nullable ISettingContext context = OpenBoatUtils.instance.getActiveContext();
-        return context != null ? context.getGravityForce() : vanillaGravity;
+        return context != null && this.status == AbstractBoat.Status.IN_AIR
+                ? context.getGravityForce()
+                : vanillaGravity;
     }
 
     @Redirect(method = "controlBoat", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;deltaRotation:F", opcode = Opcodes.PUTFIELD))
