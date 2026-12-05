@@ -49,7 +49,9 @@ public class OpenBoatUtilsClient implements ClientModInitializer {
             OpenBoatUtils.instance.resetAll();
             OpenBoatUtils.sendVersionPacket();
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                OpenBoatUtils.instance.resetUnderwaterTravel());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            OpenBoatUtils.instance.resetUnderwaterTravel();
+            OpenBoatUtils.instance.setBoatFly(false);
+        });
     }
 }

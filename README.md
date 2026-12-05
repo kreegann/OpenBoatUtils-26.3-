@@ -12,6 +12,13 @@ OpenBoatUtils is a client mod that gives server plugins an interface to modify b
 
 There is more information about the features and how they work on the [wiki](https://github.com/o7Moon/OpenBoatUtils/wiki).
 
+## Server commands
+
+When OpenBoatUtils is installed on the server, `/boatfly true` enables per-player
+mid-air boat steering and slow gliding; hold Space to ascend. Use
+`/boatfly false` to disable it. `/boatreset` also disables flight, and
+`/boathelp` lists the available commands with examples.
+
 For plugin developers, the wiki also includes [documentation for the packet api](https://github.com/o7Moon/OpenBoatUtils/wiki/Packets).
 
 ---

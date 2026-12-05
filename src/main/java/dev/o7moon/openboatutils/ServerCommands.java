@@ -21,6 +21,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.blocks.BlockStateArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -49,6 +50,7 @@ public final class ServerCommands {
     private static final Map<UUID, BlockState> ACTIVE_TRACKS = new HashMap<>();
     private static final Map<UUID, BorderConfig> ACTIVE_BORDERS = new HashMap<>();
     private static final Set<UUID> UNDERWATER_TRAVEL = new HashSet<>();
+    private static final Set<UUID> BOAT_FLY = new HashSet<>();
     private static final BlockPos.MutableBlockPos BORDER_SCAN_CENTER = new BlockPos.MutableBlockPos();
     private static final BlockPos.MutableBlockPos BORDER_SCAN_TARGET = new BlockPos.MutableBlockPos();
     private static final BlockPos.MutableBlockPos BORDER_SCAN_NEIGHBOR = new BlockPos.MutableBlockPos();
@@ -68,11 +70,14 @@ public final class ServerCommands {
             ACTIVE_TRACKS.remove(handler.player.getUUID());
             ACTIVE_BORDERS.remove(handler.player.getUUID());
             UNDERWATER_TRAVEL.remove(handler.player.getUUID());
+            BOAT_FLY.remove(handler.player.getUUID());
             handler.player.removeEffect(MobEffects.WATER_BREATHING);
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             registerBoatFeedback(dispatcher);
             registerUnderwaterTravel(dispatcher);
+            registerBoatFly(dispatcher);
+            dispatcher.register(Commands.literal("boathelp").executes(context -> executeBoatHelp(context.getSource())));
             registerNoArgumentContext(dispatcher, "reset", ClientboundContextPacket.RESET_ALL_CONTEXTS);
             registerNoArgumentContext(dispatcher, "boatreset", ClientboundContextPacket.RESET_ALL_CONTEXTS);
             dispatcher.register(Commands.literal("obu")
@@ -297,6 +302,109 @@ public final class ServerCommands {
     public static boolean isUnderwaterTravelEnabled(UUID playerId) {
         return UNDERWATER_TRAVEL.contains(playerId);
     }
+
+    public static boolean isBoatFlyEnabled(UUID playerId) {
+        return BOAT_FLY.contains(playerId);
+    }
+
+    private static void registerBoatFly(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("boatfly")
+                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                .then(Commands.argument("enabled", BoolArgumentType.bool())
+                        .executes(context -> executeBoatFly(
+                                context, BoolArgumentType.getBool(context, "enabled")))));
+    }
+
+    private static int executeBoatFly(CommandContext<CommandSourceStack> context, boolean enabled) {
+        return sendToTargets(context, "Sky flight " + (enabled ? "enabled." : "disabled."),
+                OpenBoatUtils.SETTING_CHANNEL, player -> {
+                    if (enabled) BOAT_FLY.add(player.getUUID());
+                    else BOAT_FLY.remove(player.getUUID());
+                    sendBoatFlySetting(player, enabled);
+                }, true);
+    }
+
+    private static void sendBoatFlySetting(ServerPlayer player, boolean enabled) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        buf.writeShort(ClientboundSettingsPacket.SET_BOAT_FLY.ordinal());
+        buf.writeBoolean(enabled);
+        OpenBoatUtils.SETTING_CHANNEL.sendPacketS2C(player, buf);
+    }
+
+    private static int executeBoatHelp(CommandSourceStack source) {
+        source.sendSuccess(() -> Component.literal("OpenBoatUtils commands")
+                .withStyle(ChatFormatting.GOLD), false);
+        for (BoatHelpEntry entry : BOAT_HELP) {
+            source.sendSuccess(() -> Component.literal(entry.command())
+                    .withStyle(ChatFormatting.AQUA)
+                    .append(Component.literal(" - " + entry.description() + " Example: " + entry.example())
+                            .withStyle(ChatFormatting.GRAY)), false);
+        }
+        return 1;
+    }
+
+    private record BoatHelpEntry(String command, String description, String example) {}
+
+    private static final List<BoatHelpEntry> BOAT_HELP = List.of(
+            new BoatHelpEntry("/boatfly <true|false>", "Enable mid-air boat flight.", "/boatfly true"),
+            new BoatHelpEntry("/underwatertravel <true|false>", "Enable underwater boat travel.", "/underwatertravel true"),
+            new BoatHelpEntry("/createtrack <block> <true|false>", "Build a track beneath you.", "/createtrack minecraft:stone true"),
+            new BoatHelpEntry("/createborder <borderBlock> <targetBlock> <true|false>", "Build borders around a block type.", "/createborder minecraft:glass minecraft:stone true"),
+            new BoatHelpEntry("/boatreset", "Reset all boat settings.", "/boatreset"),
+            new BoatHelpEntry("/boatfeedback [true|false]", "Toggle command feedback.", "/boatfeedback false"),
+            new BoatHelpEntry("/boathelp", "Show this command list.", "/boathelp"),
+            new BoatHelpEntry("/reset", "Reset all boat settings.", "/reset"),
+            new BoatHelpEntry("/obu reset", "Reset all boat settings.", "/obu reset"),
+            new BoatHelpEntry("/openboatutils reset", "Reset all boat settings.", "/openboatutils reset"),
+            new BoatHelpEntry("/stepsize <size>", "Set boat step height.", "/stepsize 1"),
+            new BoatHelpEntry("/defaultslipperiness <value>", "Set default surface slipperiness.", "/defaultslipperiness 0.6"),
+            new BoatHelpEntry("/blockslipperiness <value> <blocks>", "Set slipperiness for blocks.", "/blockslipperiness 0.8 minecraft:ice"),
+            new BoatHelpEntry("/aircontrol <true|false>", "Toggle boat air control.", "/aircontrol true"),
+            new BoatHelpEntry("/waterelevation <true|false>", "Toggle water elevation.", "/waterelevation true"),
+            new BoatHelpEntry("/falldamage <true|false>", "Toggle boat fall damage.", "/falldamage false"),
+            new BoatHelpEntry("/jumpforce <force>", "Set boat jump force.", "/jumpforce 0.5"),
+            new BoatHelpEntry("/boatmode <mode>", "Set a boat physics mode.", "/boatmode VANILLA"),
+            new BoatHelpEntry("/boatgravity <gravity>", "Set boat gravity.", "/boatgravity -0.04"),
+            new BoatHelpEntry("/setyawaccel <accel>", "Set yaw acceleration.", "/setyawaccel 1"),
+            new BoatHelpEntry("/setforwardaccel <accel>", "Set forward acceleration.", "/setforwardaccel 0.04"),
+            new BoatHelpEntry("/setbackwardaccel <accel>", "Set backward acceleration.", "/setbackwardaccel 0.005"),
+            new BoatHelpEntry("/setturnforwardaccel <accel>", "Set turning acceleration.", "/setturnforwardaccel 0.005"),
+            new BoatHelpEntry("/allowaccelstacking <true|false>", "Toggle acceleration stacking.", "/allowaccelstacking true"),
+            new BoatHelpEntry("/underwatercontrol <true|false>", "Toggle underwater boat control.", "/underwatercontrol true"),
+            new BoatHelpEntry("/surfacewatercontrol <true|false>", "Toggle surface-water boat control.", "/surfacewatercontrol true"),
+            new BoatHelpEntry("/exclusiveboatmode <mode>", "Set an exclusive physics mode.", "/exclusiveboatmode VANILLA"),
+            new BoatHelpEntry("/coyotetime <ticks>", "Set coyote-time ticks.", "/coyotetime 3"),
+            new BoatHelpEntry("/waterjumping <true|false>", "Toggle jumping in water.", "/waterjumping true"),
+            new BoatHelpEntry("/swimforce <force>", "Set underwater swim force.", "/swimforce 0.1"),
+            new BoatHelpEntry("/removeblockslipperiness <blocks>", "Remove block slipperiness overrides.", "/removeblockslipperiness minecraft:ice"),
+            new BoatHelpEntry("/clearslipperiness", "Clear slipperiness overrides.", "/clearslipperiness"),
+            new BoatHelpEntry("/modeseries <mode,...>", "Apply a sequence of physics modes.", "/modeseries VANILLA"),
+            new BoatHelpEntry("/exclusivemodeseries <mode,...>", "Apply exclusive physics modes.", "/exclusivemodeseries VANILLA"),
+            new BoatHelpEntry("/setblocksetting <setting> <value> <blocks>", "Set a per-block physics setting.", "/setblocksetting FORWARDS_ACCEL 0.04 minecraft:ice"),
+            new BoatHelpEntry("/collisionmode <id>", "Set boat collision behavior.", "/collisionmode 0"),
+            new BoatHelpEntry("/stepwhilefalling <true|false>", "Toggle stepping while falling.", "/stepwhilefalling true"),
+            new BoatHelpEntry("/setinterpolationten <true|false>", "Toggle ten-tick interpolation.", "/setinterpolationten true"),
+            new BoatHelpEntry("/setcollisionresolution <resolution>", "Set collision resolution.", "/setcollisionresolution 4"),
+            new BoatHelpEntry("/clearcollisionfilter", "Clear entity collision filters.", "/clearcollisionfilter"),
+            new BoatHelpEntry("/addcollisionfilter <entitytypes>", "Add entity types to the collision filter.", "/addcollisionfilter minecraft:creeper"),
+            new BoatHelpEntry("/switchcontext <identifier>", "Switch the active context.", "/switchcontext example:fast"),
+            new BoatHelpEntry("/dropcontext <identifier>", "Drop a stored context.", "/dropcontext example:fast"),
+            new BoatHelpEntry("/setwalltapmultiplier <multiplier>", "Set wall-tap force.", "/setwalltapmultiplier 1"),
+            new BoatHelpEntry("/setjumps <jumps>", "Set the number of boat jumps.", "/setjumps 2"),
+            new BoatHelpEntry("/setscale <scale>", "Set boat scale.", "/setscale 1"),
+            new BoatHelpEntry("/setstepupslipperiness <value>", "Set step-up slipperiness.", "/setstepupslipperiness 1"),
+            new BoatHelpEntry("/setresetonworldload <true|false>", "Toggle reset on world load.", "/setresetonworldload true"),
+            new BoatHelpEntry("/fixdoublewaterelevation <true|false>", "Toggle double water-elevation fix.", "/fixdoublewaterelevation true"),
+            new BoatHelpEntry("/setlateralslipperiness <value>", "Set lateral slipperiness.", "/setlateralslipperiness 1"),
+            new BoatHelpEntry("/setbrakeslipperiness <value>", "Set brake slipperiness.", "/setbrakeslipperiness 1"),
+            new BoatHelpEntry("/applyimpulse <x> <y> <z>", "Apply a world-space impulse.", "/applyimpulse 0 1 0"),
+            new BoatHelpEntry("/applyimpulserelative <x> <y> <z>", "Apply a boat-relative impulse.", "/applyimpulserelative 0 1 0"),
+            new BoatHelpEntry("/setmultistepping <true|false>", "Toggle multi-step collision handling.", "/setmultistepping true"),
+            new BoatHelpEntry("/setmaxspeed <speed>", "Set maximum boat speed.", "/setmaxspeed 1"),
+            new BoatHelpEntry("/setmaxspeedresistance <resistance>", "Set max-speed resistance.", "/setmaxspeedresistance 0.1"),
+            new BoatHelpEntry("/sethoneycompat <true|false>", "Toggle honey-block compatibility.", "/sethoneycompat true"),
+            new BoatHelpEntry("/sendversionpacket", "Send the mod version packet.", "/sendversionpacket")
+    );
 
     private static void registerBoatFeedback(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("boatfeedback")
@@ -625,9 +733,11 @@ public final class ServerCommands {
             resolveTargets(context.getSource()).forEach(player -> {
                 ACTIVE_BORDERS.remove(player.getUUID());
                 UNDERWATER_TRAVEL.remove(player.getUUID());
+                BOAT_FLY.remove(player.getUUID());
                 player.removeEffect(MobEffects.WATER_BREATHING);
                 if (OpenBoatUtils.SETTING_CHANNEL.canSend(player)) {
                     sendUnderwaterTravelSetting(player, false);
+                    sendBoatFlySetting(player, false);
                 }
             });
         }
@@ -649,6 +759,16 @@ public final class ServerCommands {
             PlayByteBufChannel channel,
             java.util.function.Consumer<ServerPlayer> sender
     ) {
+        return sendToTargets(context, message, channel, sender, false);
+    }
+
+    private static int sendToTargets(
+            CommandContext<CommandSourceStack> context,
+            String message,
+            PlayByteBufChannel channel,
+            java.util.function.Consumer<ServerPlayer> sender,
+            boolean respectBoatFeedback
+    ) {
         CommandSourceStack source = context.getSource();
         List<ServerPlayer> targets = resolveTargets(source);
         if (targets.isEmpty()) {
@@ -668,7 +788,9 @@ public final class ServerCommands {
             return 0;
         }
 
-        source.sendSuccess(() -> Component.literal("OpenBoatUtils: " + message), false);
+        if (!respectBoatFeedback || OpenBoatUtils.instance.getBoatFeedback()) {
+            source.sendSuccess(() -> Component.literal("OpenBoatUtils: " + message), false);
+        }
         return 1;
     }
 

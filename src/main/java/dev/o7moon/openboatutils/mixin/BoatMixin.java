@@ -1,26 +1,27 @@
 package dev.o7moon.openboatutils.mixin;
 
 import dev.o7moon.openboatutils.*;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LilyPadBlock;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LinearInterpolationHandler;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.phys.shapes.BooleanOp;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LilyPadBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,8 +30,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-
 @Mixin(AbstractBoat.class)
 public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
     @Shadow private float landFriction;
@@ -44,6 +43,7 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
     @Unique private int openboatutils$remaining_jumps;
     @Unique private boolean openboatutils$debounce = false;
     @Unique private boolean openboatutils$underwaterTravelInWater;
+    @Unique private boolean openboatutils$boatFlyInAir;
 
     @Shadow private boolean checkInWater() {
         throw new UnsupportedOperationException("Implemented via mixin");
@@ -209,9 +209,17 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
 
     @Inject(method = "floatBoat", at = @At("TAIL"))
     private void openboatutils$applyUnderwaterTravelVerticalVelocity(CallbackInfo ci) {
+        AbstractBoat instance = (AbstractBoat) (Object) this;
+        if (openboatutils$boatFlyInAir && OpenBoatUtils.instance.hasBoatFly()) {
+            if (!instance.level().isClientSide()) return;
+            Vec3 velocity = instance.getDeltaMovement();
+            double verticalVelocity = Minecraft.getInstance().options.keyJump.isDown() ? 0.27 : -0.10;
+            instance.setDeltaMovement(velocity.x, verticalVelocity, velocity.z);
+            return;
+        }
+
         if (!openboatutils$underwaterTravelInWater || !OpenBoatUtils.instance.hasUnderwaterTravel()) return;
 
-        AbstractBoat instance = (AbstractBoat) (Object) this;
         Vec3 velocity = instance.getDeltaMovement();
         double verticalVelocity = Minecraft.getInstance().options.keyJump.isDown() ? 0.18 : -0.04;
         instance.setDeltaMovement(velocity.x, verticalVelocity, velocity.z);
@@ -240,7 +248,21 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
         AbstractBoat.Status loc = this.getStatus();
         AbstractBoat.Status original_loc = loc;
 
-        if (is_tick) openboatutils$underwaterTravelInWater = false;
+        if (is_tick) {
+            openboatutils$underwaterTravelInWater = false;
+            openboatutils$boatFlyInAir = false;
+        }
+
+        if (!instance.level().isClientSide()) {
+            boolean boatFly = instance.getPassengers().stream()
+                    .filter(ServerPlayer.class::isInstance)
+                    .map(ServerPlayer.class::cast)
+                    .anyMatch(player -> ServerCommands.isBoatFlyEnabled(player.getUUID()));
+            if (is_tick) openboatutils$boatFlyInAir = boatFly && original_loc == AbstractBoat.Status.IN_AIR;
+            if (boatFly && original_loc == AbstractBoat.Status.IN_AIR) {
+                return AbstractBoat.Status.IN_WATER;
+            }
+        }
 
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft == null) return loc;
@@ -250,6 +272,12 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
         if (!(vehicle instanceof AbstractBoat boat)) return loc;
 
         if (!boat.equals(instance)) return loc;
+        if (OpenBoatUtils.instance.hasBoatFly() && original_loc == AbstractBoat.Status.IN_AIR) {
+            if (is_tick) openboatutils$boatFlyInAir = true;
+            return AbstractBoat.Status.IN_WATER;
+        }
+        if (is_tick) openboatutils$boatFlyInAir = false;
+
         boolean underwater = loc == AbstractBoat.Status.UNDER_WATER
                 || loc == AbstractBoat.Status.UNDER_FLOWING_WATER;
         boolean inWater = loc == AbstractBoat.Status.IN_WATER || underwater;
@@ -345,6 +373,13 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
 
     @Inject(method = "checkFallDamage", at = @At("HEAD"), cancellable = true)
     void fallHook(double y, boolean onGround, BlockState state, BlockPos pos, CallbackInfo ci) {
+        AbstractBoat boat = (AbstractBoat) (Object) this;
+        if (openboatutils$isBoatFlyEnabled(boat)) {
+            openboatutils$resetFallDistance(boat);
+            ci.cancel();
+            return;
+        }
+
         @Nullable ISettingContext context = OpenBoatUtils.instance.getActiveContext();
 
         if (context == null) return;
@@ -586,6 +621,9 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
     @Inject(method = "tick", at = @At("HEAD"))
     private void onTick(CallbackInfo ci) {
         AbstractBoat boat = (AbstractBoat) (Object) this;
+        if (openboatutils$isBoatFlyEnabled(boat)) {
+            openboatutils$resetFallDistance(boat);
+        }
         if (boat.getInterpolation() instanceof LinearInterpolationHandler handler) {
             handler.setInterpolationLength(OpenBoatUtils.instance.getInterpolationCompatibility() ? 10 : 3);
         }
@@ -602,5 +640,28 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
             openBoatUtils$lastScale = currentScale;
             boat.refreshDimensions();
         }
+    }
+
+    @Unique
+    private static boolean openboatutils$isBoatFlyEnabled(AbstractBoat boat) {
+        if (boat.level().isClientSide()) {
+            Player player = Minecraft.getInstance().player;
+            return OpenBoatUtils.instance.hasBoatFly() && player != null && player.getVehicle() == boat;
+        }
+
+        return boat.getPassengers().stream()
+                .filter(ServerPlayer.class::isInstance)
+                .map(ServerPlayer.class::cast)
+                .anyMatch(player -> ServerCommands.isBoatFlyEnabled(player.getUUID()));
+    }
+
+    @Unique
+    private static void openboatutils$resetFallDistance(AbstractBoat boat) {
+        boat.fallDistance = 0.0F;
+        boat.getPassengers().forEach(passenger -> {
+            if (passenger instanceof Player player) {
+                player.fallDistance = 0.0F;
+            }
+        });
     }
 }
