@@ -54,6 +54,8 @@ public final class ServerCommands {
     private static final BlockPos.MutableBlockPos BORDER_SCAN_CENTER = new BlockPos.MutableBlockPos();
     private static final BlockPos.MutableBlockPos BORDER_SCAN_TARGET = new BlockPos.MutableBlockPos();
     private static final BlockPos.MutableBlockPos BORDER_SCAN_NEIGHBOR = new BlockPos.MutableBlockPos();
+    private static final BlockPos.MutableBlockPos BORDER_SCAN_BELOW = new BlockPos.MutableBlockPos();
+    private static final BlockPos.MutableBlockPos BORDER_SCAN_ABOVE = new BlockPos.MutableBlockPos();
     private static int borderScanTicks;
 
     private ServerCommands() {}
@@ -259,10 +261,10 @@ public final class ServerCommands {
                         BORDER_SCAN_TARGET.setWithOffset(BORDER_SCAN_CENTER, dx, dy, dz);
                         if (!player.level().getBlockState(BORDER_SCAN_TARGET).is(targetBlock)) continue;
 
-                        placeBorderIfAir(player, BORDER_SCAN_TARGET, 1, 0, 0, borderState);
-                        placeBorderIfAir(player, BORDER_SCAN_TARGET, -1, 0, 0, borderState);
-                        placeBorderIfAir(player, BORDER_SCAN_TARGET, 0, 0, 1, borderState);
-                        placeBorderIfAir(player, BORDER_SCAN_TARGET, 0, 0, -1, borderState);
+                        placeBorderIfAir(player, BORDER_SCAN_TARGET, 1, 0, 0, borderState, targetBlock);
+                        placeBorderIfAir(player, BORDER_SCAN_TARGET, -1, 0, 0, borderState, targetBlock);
+                        placeBorderIfAir(player, BORDER_SCAN_TARGET, 0, 0, 1, borderState, targetBlock);
+                        placeBorderIfAir(player, BORDER_SCAN_TARGET, 0, 0, -1, borderState, targetBlock);
                     }
                 }
             }
@@ -275,12 +277,20 @@ public final class ServerCommands {
             int dx,
             int dy,
             int dz,
-            BlockState borderState
+            BlockState borderState,
+            Block targetBlock
     ) {
         BORDER_SCAN_NEIGHBOR.setWithOffset(targetPosition, dx, dy, dz);
-        if (player.level().getBlockState(BORDER_SCAN_NEIGHBOR).isAir()) {
-            player.level().setBlock(BORDER_SCAN_NEIGHBOR, borderState, 3);
-        }
+        var level = player.level();
+        if (!level.getBlockState(BORDER_SCAN_NEIGHBOR).isAir()) return;
+
+        BORDER_SCAN_BELOW.setWithOffset(BORDER_SCAN_NEIGHBOR, 0, -1, 0);
+        if (level.getBlockState(BORDER_SCAN_BELOW).is(targetBlock)) return;
+
+        BORDER_SCAN_ABOVE.setWithOffset(BORDER_SCAN_NEIGHBOR, 0, 1, 0);
+        if (level.getBlockState(BORDER_SCAN_ABOVE).is(targetBlock)) return;
+
+        level.setBlock(BORDER_SCAN_NEIGHBOR, borderState, 3);
     }
 
     private static void reapplyUnderwaterTravelEffects(MinecraftServer server) {

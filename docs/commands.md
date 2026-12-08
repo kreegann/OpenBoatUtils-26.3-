@@ -15,7 +15,7 @@ Continuously builds a 7x7 platform one block beneath the invoking player as they
 Examples: `/createtrack minecraft:packed_ice true`, `/createtrack false`
 
 ### `/createborder <borderBlock> <targetBlock> <enabled>` (`/createborder false`)
-For the invoking player, scans a 15-block radius and places the border block only in air beside matching target blocks. The scan checks horizontal neighbors only; it does not place blocks above or below a target. Use `/createborder false` to stop. Command blocks can target a player with `/execute as <player> run createborder ...`.
+For the invoking player, scans a 15-block radius and places the border block only in air beside matching target blocks. It skips a spot if the block directly above or below it is also a matching target block, avoiding borders on top of or underneath ramps. The scan checks horizontal neighbors only; it does not place blocks above or below a target. Use `/createborder false` to stop. Command blocks can target a player with `/execute as <player> run createborder ...`.
 
 - `<borderBlock>` - Minecraft block state to place
 - `<targetBlock>` - Minecraft block state whose horizontal sides are bordered
