@@ -372,7 +372,7 @@ public abstract class BoatMixin implements GetStepHeight, GetNearbySetting {
     }
 
     @Inject(method = "checkFallDamage", at = @At("HEAD"), cancellable = true)
-    void fallHook(double y, boolean onGround, BlockState state, BlockPos pos, CallbackInfo ci) {
+    void fallHook(boolean onGround, BlockState state, BlockPos pos, CallbackInfo ci) {
         AbstractBoat boat = (AbstractBoat) (Object) this;
         if (openboatutils$isBoatFlyEnabled(boat)) {
             openboatutils$resetFallDistance(boat);

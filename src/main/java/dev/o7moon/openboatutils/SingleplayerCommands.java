@@ -1,12 +1,6 @@
 package dev.o7moon.openboatutils;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.ArgumentType;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import dev.o7moon.openboatutils.network.ClientboundContextPacket;
 import dev.o7moon.openboatutils.network.ClientboundSettingsPacket;
@@ -14,6 +8,13 @@ import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.advancements.predicates.MinMaxBounds;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -70,10 +71,14 @@ public final class SingleplayerCommands {
             registerModeSeries(dispatcher, "modeseries", ClientboundSettingsPacket.MODE_SERIES);
             registerModeSeries(dispatcher, "exclusivemodeseries", ClientboundSettingsPacket.EXCLUSIVE_MODE_SERIES);
             registerBlockSetting(dispatcher);
-            registerInteger(dispatcher, "collisionmode", "ID", IntegerArgumentType.integer(0, CollisionMode.values().length - 1), ClientboundSettingsPacket.SET_COLLISION_MODE);
+            registerInteger(dispatcher, "collisionmode", "ID",
+                    new IntegerArgument(MinMaxBounds.Bounds.between(0, CollisionMode.values().length - 1)),
+                    ClientboundSettingsPacket.SET_COLLISION_MODE);
             registerBoolean(dispatcher, "stepwhilefalling", "enabled", ClientboundSettingsPacket.SET_STEP_WHILE_FALLING);
             registerBoolean(dispatcher, "setinterpolationten", "enabled", ClientboundSettingsPacket.SET_INTERPOLATION_COMPAT);
-            registerInteger(dispatcher, "setcollisionresolution", "resolution", IntegerArgumentType.integer(1, 50), ClientboundSettingsPacket.SET_COLLISION_RESOLUTION);
+            registerInteger(dispatcher, "setcollisionresolution", "resolution",
+                    new IntegerArgument(MinMaxBounds.Bounds.between(1, 50)),
+                    ClientboundSettingsPacket.SET_COLLISION_RESOLUTION);
             registerNoArgument(dispatcher, "clearcollisionfilter", ClientboundSettingsPacket.CLEAR_COLLISION_ENTITYTYPE_FILTER);
             registerString(dispatcher, "addcollisionfilter", "entitytypes", ClientboundSettingsPacket.ADD_COLLISION_ENTITYTYPE_FILTER);
             registerContextCommand(dispatcher, "switchcontext", ClientboundContextPacket.SWITCH_CONTEXT);
@@ -120,9 +125,9 @@ public final class SingleplayerCommands {
                     OpenBoatUtils.instance.setBoatFeedback(enabled);
                     return reportBoatFeedback(context, enabled);
                 })
-                .then(ClientCommands.argument("enabled", BoolArgumentType.bool())
+                .then(ClientCommands.argument("enabled", BooleanArgument.INSTANCE.toBrigadier())
                         .executes(context -> {
-                            boolean enabled = BoolArgumentType.getBool(context, "enabled");
+                            boolean enabled = BooleanArgument.getBool(context, "enabled");
                             OpenBoatUtils.instance.setBoatFeedback(enabled);
                             return reportBoatFeedback(context, enabled);
                         })));
@@ -150,9 +155,9 @@ public final class SingleplayerCommands {
             String argumentName,
             ClientboundSettingsPacket packet
     ) {
-        registerArgument(dispatcher, name, argumentName, FloatArgumentType.floatArg(), packet,
+        registerArgument(dispatcher, name, argumentName, new FloatArgument(MinMaxBounds.Bounds.any()), packet,
                 (buf, value) -> buf.writeFloat(value),
-                context -> FloatArgumentType.getFloat(context, argumentName));
+                context -> FloatArgument.getFloat(context, argumentName));
     }
 
     private static void registerBoolean(
@@ -161,9 +166,9 @@ public final class SingleplayerCommands {
             String argumentName,
             ClientboundSettingsPacket packet
     ) {
-        registerArgument(dispatcher, name, argumentName, BoolArgumentType.bool(), packet,
+        registerArgument(dispatcher, name, argumentName, BooleanArgument.INSTANCE, packet,
                 (buf, value) -> buf.writeBoolean(value),
-                context -> BoolArgumentType.getBool(context, argumentName));
+                context -> BooleanArgument.getBool(context, argumentName));
     }
 
     private static void registerInteger(
@@ -172,14 +177,15 @@ public final class SingleplayerCommands {
             String argumentName,
             ClientboundSettingsPacket packet
     ) {
-        registerInteger(dispatcher, name, argumentName, IntegerArgumentType.integer(), packet);
+        registerInteger(dispatcher, name, argumentName,
+                new IntegerArgument(MinMaxBounds.Bounds.any()), packet);
     }
 
     private static void registerInteger(
             CommandDispatcher<FabricClientCommandSource> dispatcher,
             String name,
             String argumentName,
-            ArgumentType<Integer> argumentType,
+            SerializableArgument<Integer> argumentType,
             ClientboundSettingsPacket packet
     ) {
         registerArgument(dispatcher, name, argumentName, argumentType, packet,
@@ -192,7 +198,7 @@ public final class SingleplayerCommands {
                         buf.writeInt(value);
                     }
                 },
-                context -> IntegerArgumentType.getInteger(context, argumentName));
+                context -> IntegerArgument.getInteger(context, argumentName));
     }
 
     private static void registerDouble(
@@ -201,22 +207,22 @@ public final class SingleplayerCommands {
             String argumentName,
             ClientboundSettingsPacket packet
     ) {
-        registerArgument(dispatcher, name, argumentName, DoubleArgumentType.doubleArg(), packet,
+        registerArgument(dispatcher, name, argumentName, new DoubleArgument(MinMaxBounds.Bounds.any()), packet,
                 (buf, value) -> buf.writeDouble(value),
-                context -> DoubleArgumentType.getDouble(context, argumentName));
+                context -> DoubleArgument.getDouble(context, argumentName));
     }
 
     private static <T> void registerArgument(
             CommandDispatcher<FabricClientCommandSource> dispatcher,
             String name,
             String argumentName,
-            ArgumentType<T> argumentType,
+            SerializableArgument<T> argumentType,
             ClientboundSettingsPacket packet,
             BiConsumer<FriendlyByteBuf, T> encoder,
             Function<CommandContext<FabricClientCommandSource>, T> getter
     ) {
         dispatcher.register(ClientCommands.literal(name)
-                .then(ClientCommands.argument(argumentName, argumentType)
+                .then(ClientCommands.argument(argumentName, argumentType.toBrigadier())
                         .executes(context -> executeSettings(context, packet, buf ->
                                 encoder.accept(buf, getter.apply(context))))));
     }
@@ -227,9 +233,9 @@ public final class SingleplayerCommands {
             String argumentName,
             ClientboundSettingsPacket packet
     ) {
-        registerArgument(dispatcher, name, argumentName, StringArgumentType.greedyString(), packet,
+        registerArgument(dispatcher, name, argumentName, StringArgument.Greedy.INSTANCE, packet,
                 (buf, value) -> buf.writeUtf(value.trim()),
-                context -> StringArgumentType.getString(context, argumentName));
+                context -> StringArgument.getString(context, argumentName));
     }
 
     private static void registerFloatAndString(
@@ -240,11 +246,11 @@ public final class SingleplayerCommands {
             ClientboundSettingsPacket packet
     ) {
         dispatcher.register(ClientCommands.literal(name)
-                .then(ClientCommands.argument(floatArgument, FloatArgumentType.floatArg())
-                        .then(ClientCommands.argument(stringArgument, StringArgumentType.greedyString())
+                .then(ClientCommands.argument(floatArgument, new FloatArgument(MinMaxBounds.Bounds.any()).toBrigadier())
+                        .then(ClientCommands.argument(stringArgument, StringArgument.Greedy.INSTANCE.toBrigadier())
                                 .executes(context -> executeSettings(context, packet, buf -> {
-                                    buf.writeFloat(FloatArgumentType.getFloat(context, floatArgument));
-                                    buf.writeUtf(StringArgumentType.getString(context, stringArgument).trim());
+                                    buf.writeFloat(FloatArgument.getFloat(context, floatArgument));
+                                    buf.writeUtf(StringArgument.getString(context, stringArgument).trim());
                                 })))));
     }
 
@@ -254,9 +260,9 @@ public final class SingleplayerCommands {
             ClientboundSettingsPacket packet
     ) {
         dispatcher.register(ClientCommands.literal(name)
-                .then(ClientCommands.argument("mode", StringArgumentType.string())
+                .then(ClientCommands.argument("mode", StringArgument.Quoted.INSTANCE.toBrigadier())
                         .executes(context -> {
-                            Modes mode = parseMode(context, StringArgumentType.getString(context, "mode"));
+                            Modes mode = parseMode(context, StringArgument.getString(context, "mode"));
                             if (mode == null) return 0;
                             return executeSettings(context, packet, buf -> buf.writeShort(mode.ordinal()));
                         })));
@@ -268,9 +274,9 @@ public final class SingleplayerCommands {
             ClientboundSettingsPacket packet
     ) {
         dispatcher.register(ClientCommands.literal(name)
-                .then(ClientCommands.argument("modes", StringArgumentType.greedyString())
+                .then(ClientCommands.argument("modes", StringArgument.Greedy.INSTANCE.toBrigadier())
                         .executes(context -> {
-                            String[] names = StringArgumentType.getString(context, "modes").split(",");
+                            String[] names = StringArgument.getString(context, "modes").split(",");
                             Modes[] modes = new Modes[names.length];
                             for (int i = 0; i < names.length; i++) {
                                 modes[i] = parseMode(context, names[i].trim());
@@ -295,14 +301,14 @@ public final class SingleplayerCommands {
 
     private static void registerBlockSetting(CommandDispatcher<FabricClientCommandSource> dispatcher) {
         dispatcher.register(ClientCommands.literal("setblocksetting")
-                .then(ClientCommands.argument("setting", StringArgumentType.string())
-                        .then(ClientCommands.argument("value", FloatArgumentType.floatArg())
-                                .then(ClientCommands.argument("blocks", StringArgumentType.greedyString())
+                .then(ClientCommands.argument("setting", StringArgument.Quoted.INSTANCE.toBrigadier())
+                        .then(ClientCommands.argument("value", new FloatArgument(MinMaxBounds.Bounds.any()).toBrigadier())
+                                .then(ClientCommands.argument("blocks", StringArgument.Greedy.INSTANCE.toBrigadier())
                                         .executes(context -> {
                                             PerBlockSettingType setting;
                                             try {
                                                 setting = PerBlockSettingType.valueOf(
-                                                        StringArgumentType.getString(context, "setting"));
+                                                        StringArgument.getString(context, "setting"));
                                             } catch (IllegalArgumentException exception) {
                                                 context.getSource().sendError(Component.literal(
                                                         "Invalid setting. Valid settings: "
@@ -310,8 +316,8 @@ public final class SingleplayerCommands {
                                                                 .map(Enum::name).toList())));
                                                 return 0;
                                             }
-                                            float value = FloatArgumentType.getFloat(context, "value");
-                                            String blocks = StringArgumentType.getString(context, "blocks");
+                                            float value = FloatArgument.getFloat(context, "value");
+                                            String blocks = StringArgument.getString(context, "blocks");
                                             return executeSettings(context, ClientboundSettingsPacket.SET_PER_BLOCK, buf -> {
                                                 buf.writeShort(setting.ordinal());
                                                 buf.writeFloat(value);
@@ -326,9 +332,9 @@ public final class SingleplayerCommands {
             ClientboundContextPacket packet
     ) {
         dispatcher.register(ClientCommands.literal(name)
-                .then(ClientCommands.argument("context", StringArgumentType.greedyString())
+                .then(ClientCommands.argument("context", StringArgument.Greedy.INSTANCE.toBrigadier())
                         .executes(context -> {
-                            String value = StringArgumentType.getString(context, "context").trim();
+                            String value = StringArgument.getString(context, "context").trim();
                             Identifier identifier;
                             try {
                                 identifier = Identifier.parse(value);
@@ -366,9 +372,9 @@ public final class SingleplayerCommands {
             ClientboundSettingsPacket packet
     ) {
         dispatcher.register(ClientCommands.literal(name)
-                .then(ClientCommands.argument("x", DoubleArgumentType.doubleArg())
-                        .then(ClientCommands.argument("y", DoubleArgumentType.doubleArg())
-                                .then(ClientCommands.argument("z", DoubleArgumentType.doubleArg())
+                .then(ClientCommands.argument("x", new DoubleArgument(MinMaxBounds.Bounds.any()).toBrigadier())
+                        .then(ClientCommands.argument("y", new DoubleArgument(MinMaxBounds.Bounds.any()).toBrigadier())
+                                .then(ClientCommands.argument("z", new DoubleArgument(MinMaxBounds.Bounds.any()).toBrigadier())
                                         .executes(context -> {
                                             if (context.getSource().getPlayer() == null
                                                     || !(context.getSource().getPlayer().getVehicle() instanceof AbstractBoat)) {
@@ -376,9 +382,9 @@ public final class SingleplayerCommands {
                                                         "You must be riding a boat to apply an impulse."));
                                                 return 0;
                                             }
-                                            double x = DoubleArgumentType.getDouble(context, "x");
-                                            double y = DoubleArgumentType.getDouble(context, "y");
-                                            double z = DoubleArgumentType.getDouble(context, "z");
+                                            double x = DoubleArgument.getDouble(context, "x");
+                                            double y = DoubleArgument.getDouble(context, "y");
+                                            double z = DoubleArgument.getDouble(context, "z");
                                             return executeSettings(context, packet, buf -> {
                                                 buf.writeDouble(x);
                                                 buf.writeDouble(y);
